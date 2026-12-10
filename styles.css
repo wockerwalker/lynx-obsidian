@@ -611,13 +611,13 @@
 
 /* Separators between results, hidden around the selected one (like list rows) */
 .lynx-search-modal .suggestion-item {
-  border-bottom: 1px solid var(--background-modifier-border);
+  border-top: 1px solid var(--background-modifier-border);
 }
 
-.lynx-search-modal .suggestion-item:last-child,
+.lynx-search-modal .suggestion-item:first-child,
 .lynx-search-modal .suggestion-item.is-selected,
-.lynx-search-modal .suggestion-item:has(+ .is-selected) {
-  border-bottom-color: transparent;
+.lynx-search-modal .suggestion-item.is-selected + .suggestion-item {
+  border-top-color: transparent;
 }
 
 .lynx-search-snippet {
@@ -765,8 +765,8 @@ body:not(.is-mobile) .lynx-strip {
 }
 
 /* Settings: Obsidian pins non-toggle labels to the top of the row (room for a
-   description); these have none, so centre them on the dropdown instead.
+   description); Lynx's have none, so centre them on the control instead.
    Not on phones, where the label sits above a full-width dropdown. */
-body:not(.is-phone) .lynx-settings .setting-item:has(select.dropdown) .setting-item-info {
+body:not(.is-phone) .lynx-settings .setting-item .setting-item-info {
   align-self: center;
 }
