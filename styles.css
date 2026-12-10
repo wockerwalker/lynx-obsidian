@@ -1,0 +1,772 @@
+/* Lynx — row geometry values here must match G in main.js */
+
+.lynx-view.view-content {
+  display: flex;
+  flex-direction: row;
+  padding: 0;
+  overflow: hidden;
+  height: 100%;
+}
+
+/* ---------- Left pane: folders + tags ---------- */
+
+.lynx-nav {
+  /* Icon slot and the gap after it. A nested item is indented by exactly
+     slot + gap, so its icon lines up with its parent's label. */
+  --lynx-nav-slot: 18px;
+  --lynx-nav-gap: 6px;
+  --lynx-nav-inset: 8px; /* space before a top-level icon */
+  flex: none;
+  overflow-y: auto;
+  padding: 8px 6px 16px;
+  background: var(--background-secondary);
+  border-right: 1px solid var(--divider-color);
+  box-sizing: border-box;
+}
+
+.lynx-divider {
+  flex: none;
+  width: 6px;
+  margin-left: -3px;
+  margin-right: -3px;
+  cursor: col-resize;
+  z-index: 1;
+}
+
+.lynx-nav-item {
+  display: flex;
+  align-items: center;
+  gap: var(--lynx-nav-gap);
+  height: 28px;
+  padding-left: calc(var(--lynx-nav-inset) + var(--lynx-depth, 0) * (var(--lynx-nav-slot) + var(--lynx-nav-gap)));
+  padding-right: 8px;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+  color: var(--nav-item-color);
+  font-size: var(--nav-item-size);
+  user-select: none;
+}
+
+@media (hover: hover) {
+  .lynx-nav-item:hover {
+    background: var(--nav-item-background-hover);
+    color: var(--nav-item-color-hover);
+  }
+}
+
+.lynx-nav-item.is-selected {
+  background: var(--nav-item-background-active);
+  color: var(--nav-item-color-active);
+}
+
+.lynx-nav-item.is-drop-target {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.lynx-nav-item.is-drop-target .lynx-nav-icon {
+  color: var(--text-on-accent);
+}
+
+/* One fixed slot per item: an icon, or a chevron for parents */
+.lynx-nav-icon {
+  flex: none;
+  width: var(--lynx-nav-slot);
+  height: var(--lynx-nav-slot);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-faint);
+}
+
+.lynx-nav-icon svg {
+  display: block;
+  flex: none;
+  margin: 0;
+  width: 16px;
+  height: 16px;
+}
+
+.lynx-nav-icon.is-chevron svg {
+  width: 14px;
+  height: 14px;
+  transition: transform 100ms ease;
+}
+
+.lynx-nav-icon.is-chevron.is-collapsed svg {
+  transform: rotate(-90deg);
+}
+
+.lynx-nav-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lynx-nav-sep {
+  height: 1px;
+  margin: 7px var(--lynx-nav-inset);
+  background: var(--background-modifier-border);
+  opacity: 0.6;
+}
+
+.lynx-nav-item > *,
+.lynx-row-inner > * {
+  pointer-events: none; /* keeps dragenter/leave on the item itself */
+}
+
+/* ---------- Right pane: note list ---------- */
+
+.lynx-list {
+  flex: 1;
+  min-width: 0;
+  background: var(--background-primary);
+  display: flex;
+  flex-direction: column;
+}
+
+.lynx-list-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 10px 6px 20px;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.lynx-list-heading {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.lynx-list-title {
+  font-weight: 600;
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lynx-list-scroll {
+  flex: 1;
+  overflow-y: auto;
+  position: relative;
+  outline: none;
+  /* Keep the first row's tint clear of the header's separator */
+  padding-top: 6px;
+}
+
+.lynx-list-spacer {
+  position: relative;
+}
+
+.lynx-empty {
+  padding: 24px;
+  text-align: center;
+  color: var(--text-faint);
+  font-size: var(--font-ui-small);
+}
+
+.lynx-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: var(--lynx-row-h);
+  padding: 0 8px;
+  box-sizing: border-box;
+}
+
+.lynx-row-inner {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  height: 100%;
+  padding: var(--lynx-pad) 12px;
+  box-sizing: border-box;
+  border-radius: var(--radius-m);
+  cursor: pointer;
+}
+
+.lynx-row-inner::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 0;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.lynx-row.is-hover .lynx-row-inner {
+  background: var(--background-modifier-hover);
+}
+
+.lynx-row.is-active .lynx-row-inner {
+  background: var(--background-modifier-active-hover, var(--background-modifier-hover));
+}
+
+/* Dark mode: the default active tint is too faint against black */
+.theme-dark .lynx-row.is-active .lynx-row-inner {
+  background: hsla(var(--interactive-accent-hsl), 0.3);
+}
+
+/* Tint reaches 1px up, over the previous row's separator line,
+   so the hidden line's spot is covered rather than left as a gap. */
+.lynx-row.is-hover,
+.lynx-row.is-active {
+  z-index: 1;
+}
+
+.lynx-row.is-hover .lynx-row-inner,
+.lynx-row.is-active .lynx-row-inner {
+  top: -1px;
+  height: calc(100% + 1px);
+  padding-top: calc(var(--lynx-pad) + 1px);
+}
+
+/* Compact density: no separators, regular-weight titles */
+.lynx-compact .lynx-row-inner::after {
+  border-color: transparent;
+}
+
+.lynx-compact .lynx-row-title {
+  font-weight: normal;
+}
+
+/* Group header; height comes from G.groupH in main.js */
+.lynx-group {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: var(--lynx-group-h);
+  padding: calc(var(--lynx-group-h) - 20px) 20px 0;
+  box-sizing: border-box;
+  font-size: var(--font-ui-smaller);
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--text-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Hide the separators above and below the selected or hovered row,
+   and the last separator of each group */
+.lynx-row.is-group-end .lynx-row-inner::after,
+.lynx-row.is-active .lynx-row-inner::after,
+.lynx-row.is-before-active .lynx-row-inner::after,
+.lynx-row.is-hover .lynx-row-inner::after,
+.lynx-row.is-before-hover .lynx-row-inner::after {
+  border-color: transparent;
+}
+
+.lynx-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--lynx-gap);
+}
+
+.lynx-row-title,
+.lynx-row-preview {
+  flex: none;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  word-break: break-word;
+}
+
+/* Sizes come from G in main.js (desktop and phone sets) */
+.lynx-row-title {
+  font-weight: 600;
+  font-size: var(--lynx-title-size);
+  line-height: var(--lynx-title-lh);
+  height: calc(var(--lynx-title-lh) * var(--lynx-title-lines));
+  -webkit-line-clamp: var(--lynx-title-lines);
+  color: var(--text-normal);
+}
+
+.lynx-row-preview {
+  font-size: var(--lynx-preview-size);
+  line-height: var(--lynx-preview-lh);
+  height: calc(var(--lynx-preview-lh) * var(--lynx-preview-lines));
+  -webkit-line-clamp: var(--lynx-preview-lines);
+  color: var(--text-muted);
+}
+
+/* margin-top: auto pins the tag line to the bottom of the row, whatever the
+   preview above it renders as (iOS WebKit can collapse an empty clamped preview). */
+.lynx-row-tags {
+  flex: none;
+  margin-top: auto;
+  height: var(--lynx-tags-h);
+  line-height: var(--lynx-tags-h);
+  font-size: var(--lynx-tags-size);
+  color: var(--text-faint);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* Inline layout so the icon can use vertical-align: middle, which centers it
+   on the lowercase letters (baseline + half x-height), as the tag tree looks. */
+.lynx-row-tag {
+  display: block;
+  flex: none;
+  white-space: nowrap;
+  line-height: var(--lynx-tags-h);
+}
+
+.lynx-row-tag-icon {
+  display: inline;
+  margin-right: 3px;
+  opacity: 0.75; /* a shade lighter than the tag text */
+}
+
+.lynx-row-tags .lynx-row-tag-icon svg.svg-icon {
+  display: inline-block;
+  width: var(--lynx-tag-icon);
+  height: var(--lynx-tag-icon);
+  vertical-align: middle;
+  position: relative;
+  top: -1px;
+}
+
+.lynx-row-thumb {
+  position: relative;
+  flex: none;
+  align-self: center;
+  width: var(--lynx-thumb);
+  height: var(--lynx-thumb);
+  border-radius: var(--radius-s);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--background-secondary);
+  box-shadow: inset 0 0 0 1px var(--background-modifier-border);
+}
+
+/* Loading / failed state: a faint image icon, about a third of the box */
+.lynx-thumb-placeholder {
+  display: flex;
+  color: var(--text-faint);
+  opacity: 0.45;
+  transition: opacity 160ms ease;
+}
+
+.lynx-thumb-placeholder svg.svg-icon {
+  width: calc(var(--lynx-thumb) * 0.32);
+  height: calc(var(--lynx-thumb) * 0.32);
+  stroke-width: 1.5;
+}
+
+.lynx-row-thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.lynx-row-thumb.is-loaded img {
+  opacity: 1;
+}
+
+.lynx-row-thumb.is-loaded .lynx-thumb-placeholder {
+  opacity: 0;
+}
+
+.lynx-row-thumb.is-instant img,
+.lynx-row-thumb.is-instant .lynx-thumb-placeholder {
+  transition: none;
+}
+
+/* ---------- Rename dialog ---------- */
+
+.lynx-rename-input {
+  width: 100%;
+}
+
+.lynx-rename-error {
+  min-height: 1.4em;
+  margin-top: 6px;
+  font-size: var(--font-ui-small);
+  color: var(--text-error);
+}
+
+/* ---------- Icon picker ---------- */
+
+.lynx-icon-bar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.lynx-icon-bar input {
+  flex: 1;
+  min-width: 0;
+}
+
+.lynx-icon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+  gap: 4px;
+  height: min(420px, 55vh);
+  overflow-y: auto;
+  align-content: start;
+}
+
+.lynx-icon-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  padding: 0;
+  border-radius: var(--radius-s);
+}
+
+.lynx-icon-cell svg {
+  width: 20px;
+  height: 20px;
+}
+
+.lynx-icon-cell.is-active {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.lynx-icon-empty {
+  grid-column: 1 / -1;
+  padding: 24px 0;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.is-mobile .lynx-icon-grid {
+  grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+  height: 60vh;
+}
+
+.is-mobile .lynx-icon-cell {
+  height: 48px;
+}
+
+.is-mobile .lynx-icon-cell svg {
+  width: 24px;
+  height: 24px;
+}
+
+/* ---------- Phones: one pane at a time ---------- */
+
+.lynx-back {
+  display: none;
+}
+
+.lynx-view.is-single-pane {
+  position: relative;
+}
+
+.is-single-pane .lynx-nav,
+.is-single-pane .lynx-list {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  transition: transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform;
+}
+
+.is-single-pane.is-swiping .lynx-nav,
+.is-single-pane.is-swiping .lynx-list {
+  transition: none;
+}
+
+.is-single-pane .lynx-nav {
+  border-right: none;
+  padding: 8px 10px 24px;
+}
+
+/* Note list waits off to the right; the nav pane drifts left behind it (iOS-style) */
+.is-single-pane .lynx-list {
+  transform: translateX(100%);
+  box-shadow: -1px 0 0 var(--divider-color), -12px 0 28px rgba(0, 0, 0, 0.08);
+}
+
+.is-single-pane.shows-list .lynx-nav {
+  transform: translateX(-30%);
+}
+
+.is-single-pane.shows-list .lynx-list {
+  transform: translateX(0);
+}
+
+.is-single-pane .lynx-divider {
+  display: none;
+}
+
+.is-single-pane .lynx-back {
+  display: flex;
+  margin-left: -6px;
+}
+
+/* Mobile: the back chevron lines up with the vault picker's name */
+.is-mobile .is-single-pane .lynx-back {
+  margin-left: 6px;
+}
+
+.is-single-pane .lynx-list-header {
+  padding: 6px 10px;
+  justify-content: flex-start;
+}
+
+.is-single-pane .lynx-list-heading {
+  cursor: var(--cursor);
+}
+
+.is-mobile .is-single-pane .lynx-list-heading:active {
+  opacity: 0.6;
+}
+
+/* Phones: a taller, iOS-style navigation bar */
+.is-phone .lynx-list-header {
+  min-height: 52px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.is-phone .lynx-list-title {
+  font-size: var(--font-ui-medium);
+  color: var(--text-normal);
+}
+
+/* Mobile sidebar: both panes take the drawer's own background */
+.workspace-drawer .lynx-nav,
+.workspace-drawer .lynx-list {
+  background: var(--mobile-sidebar-background);
+}
+
+/* Touch-sized targets and tap feedback */
+.is-mobile .lynx-nav {
+  --lynx-nav-slot: 22px;
+  --lynx-nav-gap: 10px;
+  --lynx-nav-inset: 16px; /* icons line up with the vault picker's name */
+}
+
+.is-mobile .lynx-nav-item {
+  height: 40px;
+}
+
+.is-mobile .lynx-nav-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.is-mobile .lynx-nav-icon.is-chevron svg {
+  width: 16px;
+  height: 16px;
+}
+
+.is-mobile .lynx-nav-item:active {
+  background: var(--nav-item-background-hover);
+}
+
+.is-mobile .lynx-row-inner:active {
+  background: var(--background-modifier-hover);
+}
+
+/* Type icon for non-image attachments: a little stronger than the loading placeholder */
+.lynx-row-thumb.is-file .lynx-thumb-placeholder {
+  opacity: 0.7;
+}
+
+/* Let the last rows scroll clear of Obsidian's floating mobile toolbar */
+.is-phone .lynx-list-scroll,
+.is-phone .lynx-nav {
+  padding-bottom: 96px;
+}
+
+/* ---------- Search ---------- */
+
+.lynx-search-result {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.lynx-search-title {
+  font-weight: 600;
+}
+
+/* Separators between results, hidden around the selected one (like list rows) */
+.lynx-search-modal .suggestion-item {
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.lynx-search-modal .suggestion-item:last-child,
+.lynx-search-modal .suggestion-item.is-selected,
+.lynx-search-modal .suggestion-item:has(+ .is-selected) {
+  border-bottom-color: transparent;
+}
+
+.lynx-search-snippet {
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.lynx-search-result mark {
+  background-color: var(--text-highlight-bg);
+  color: inherit;
+  border-radius: 2px;
+}
+
+/* ---------- Dragging several files ---------- */
+
+.lynx-drag-badge {
+  position: fixed;
+  top: -1000px;
+  left: 0;
+  padding: 4px 10px;
+  border-radius: var(--radius-m);
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  font-size: var(--font-ui-small);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ---------- Editor: tags and links above the title ---------- */
+
+/* Properties hidden. The class is repeated on purpose: it adds the weight
+   needed to beat Obsidian's own Live Preview "show properties" rule. */
+.lynx-hide-props .workspace-leaf-content[data-type="markdown"] .metadata-container.metadata-container {
+  display: none;
+}
+
+.lynx-strip {
+  order: -2; /* first, even when a snippet reorders the header */
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 24px;
+  margin-bottom: 12px;
+  font-size: var(--font-ui-small);
+  color: var(--text-faint);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.lynx-strip.is-empty {
+  display: none;
+}
+
+.lynx-strip-tags {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 13px;
+}
+
+.lynx-strip-tag,
+.lynx-strip-add,
+.lynx-strip-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  margin: 0 -4px;
+  border-radius: var(--radius-s);
+  cursor: var(--cursor);
+  white-space: nowrap;
+}
+
+/* Icon box as tall as the text, so the icon centers on the name */
+.lynx-strip-tag-icon {
+  display: flex;
+  align-items: center;
+}
+
+.lynx-strip svg {
+  display: block;
+}
+
+.lynx-strip :is(.lynx-strip-tag, .lynx-strip-add, .lynx-strip-count) svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* The add button: extra muted, and 13px from the last tag like tags are
+   from each other (its -4px margin cancels its 4px padding). */
+.lynx-strip-add {
+  color: color-mix(in srgb, var(--text-faint) 50%, transparent);
+}
+
+.lynx-strip-links {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.lynx-strip-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.lynx-strip :is(.lynx-strip-tag, .lynx-strip-add, .lynx-strip-count):hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+
+body:not(.is-mobile) .lynx-strip {
+  margin-bottom: 18px;
+}
+
+.is-mobile .lynx-strip {
+  font-size: var(--font-ui-medium);
+  gap: 16px;
+}
+
+.is-mobile .lynx-strip :is(.lynx-strip-tag, .lynx-strip-add, .lynx-strip-count) svg {
+  width: 16px;
+  height: 16px;
+}
+
+.lynx-tag-suggestion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lynx-tag-suggestion-icon {
+  display: flex;
+  color: var(--text-faint);
+}
+
+.lynx-tag-suggestion-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Settings: Obsidian pins non-toggle labels to the top of the row (room for a
+   description); these have none, so centre them on the dropdown instead.
+   Not on phones, where the label sits above a full-width dropdown. */
+body:not(.is-phone) .lynx-settings .setting-item:has(select.dropdown) .setting-item-info {
+  align-self: center;
+}
