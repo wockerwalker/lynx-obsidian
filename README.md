@@ -1,14 +1,12 @@
 # Lynx
 
-**Craft, without sacrificing the power of Obsidian.**
-
 ![Lynx in Obsidian: the sidebar of folders and tags, the notes list, and the editor with tags and links above the note title](images/hero.webp)
 
-A lean two-pane navigator for Obsidian, inspired by the best of Bear Notes, Apple Notes and Craft Notes. Folders and tags on one side, a clean list of notes on the other. Works on desktop and mobile.
+A lean two-pane navigator for Obsidian, inspired by the best of Bear Notes, Apple Notes and Craft. Folders and tags on one side, a clean list of notes on the other. Works on desktop and mobile.
 
 - **If you love Bear Notes:** nested tags with their own icons, in a sidebar built for browsing them.
 - **If you love Apple Notes:** a familiar list with titles, previews and thumbnails, grouped by date if you like.
-- **If you love Craft Notes:** a calm, uncluttered page, with tags and links in one quiet line above the title.
+- **If you love Craft:** a calm, uncluttered page, with tags and links in one quiet line above the title.
 
 Lynx opens in the left sidebar. When the sidebar is too narrow for two panes, it shows one at a time, and on touch screens you can swipe right to go back.
 
