@@ -23,9 +23,6 @@ Wondering how this differs from Notebook Navigator? Lynx sets itself apart in 3 
 ### Folders and tags
 
 - Folders sit above tags, and nested tags form a tree.
-- The vault sits at the top of the folder tree; select it to see every note, subfolders included.
-- Parents show their state in the icon: stacked folders or tags when collapsed, open folder or single tag when expanded.
-- **Untagged** collects the notes that have no tags.
 - Give any tag its own icon.
 - Rename or delete a tag across every note that uses it.
 - Create a new note directly in a folder or with a tag.
@@ -35,7 +32,6 @@ Wondering how this differs from Notebook Navigator? Lynx sets itself apart in 3 
 - Rows of uniform height with title, preview text, tags and an image thumbnail.
 - Three densities: Comfortable, Cozy and Compact.
 - Sort by modified date, created date or title. Group by date or folder.
-- Select several files to open, move or delete them together.
 
 ### Drag and drop
 
@@ -51,7 +47,7 @@ Find notes by title or text. Every word must match, and `"quotes"` search for an
 
 If the [Omnisearch](https://github.com/scambier/obsidian-omnisearch) plugin is enabled, Lynx uses it for search, including its ranking and fuzzy matching.
 
-### Above the note title
+### Quiet line
 
 Each note gets one quiet line showing its tags and a count of its links and backlinks. Add a tag from the **+** button, or open the link count to jump to a connected note.
 

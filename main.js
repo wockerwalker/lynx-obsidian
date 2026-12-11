@@ -66,6 +66,7 @@ const DEFAULT_SETTINGS = {
   expandedFolders: [],
   expandedTags: [],
   vaultCollapsed: false, // the vault-name parent at the top of the folder tree
+  hiddenFolders: [],     // folder paths Lynx ignores, subfolders included
   selection: null,       // {type:'all'} | {type:'folder', path} | {type:'tag', key} | {type:'untagged'}
 };
 
@@ -169,6 +170,11 @@ function fileKind(ext) {
   if (VIDEO_EXTS.has(ext)) return 'video';
   if (ext === 'pdf' || ext === 'canvas' || ext === 'base') return ext;
   return 'other';
+}
+
+/** Whether a path is a hidden folder or inside one. */
+function isHiddenPath(hidden, path) {
+  return hidden.some((h) => path === h || path.startsWith(`${h}/`));
 }
 
 /** Parent folders read as open or stacked; the icon replaces a chevron. */
@@ -370,8 +376,9 @@ function tagNameError(v) {
  * Node: {name, path, key, children: Map, files: Set<path>, parent, childKey}
  */
 class TagIndex {
-  constructor(app) {
+  constructor(app, isHidden) {
     this.app = app;
+    this.isHidden = isHidden;
     this.clear();
   }
 
@@ -396,6 +403,7 @@ class TagIndex {
   }
 
   add(file) {
+    if (this.isHidden(file.path)) return;
     const tags = fileTags(this.app, file);
     if (!tags.length) { this.untagged.add(file.path); return; }
     const keys = [];
@@ -825,11 +833,11 @@ class ConfirmModal extends Dialog {
 
 /** Pick a folder by typing part of its path. */
 class FolderPicker extends SuggestModal {
-  constructor(app, onPick) {
+  constructor(app, isHidden, onPick) {
     super(app);
     this.onPick = onPick;
     this.folders = app.vault.getAllLoadedFiles()
-      .filter((f) => f instanceof TFolder)
+      .filter((f) => f instanceof TFolder && !isHidden(f.path))
       .sort((a, b) => collator.compare(a.path, b.path));
     this.setPlaceholder('Move to folder…');
   }
@@ -910,8 +918,9 @@ function highlightInto(el, text, terms) {
  * then kept current from vault events.
  */
 class SearchIndex {
-  constructor(app) {
+  constructor(app, isHidden) {
     this.app = app;
+    this.isHidden = isHidden;
     this.texts = new Map(); // note path -> lowercased text
     this.ready = null;      // promise, once building has started
     this.loaded = false;
@@ -974,7 +983,8 @@ class SearchIndex {
   }
 
   search(query) {
-    return searchNotes(this.app.vault.getMarkdownFiles(), this.texts, parseQuery(query));
+    const files = this.app.vault.getMarkdownFiles().filter((f) => !this.isHidden(f.path));
+    return searchNotes(files, this.texts, parseQuery(query));
   }
 
   clear() {
@@ -1032,7 +1042,7 @@ class SearchModal extends SuggestModal {
       this.last = [];
       for (const r of results) {
         const file = this.app.vault.getFileByPath(r.path);
-        if (file) this.last.push({ file, excerpt: r.excerpt, words: r.foundWords });
+        if (file && !this.plugin.isHidden(file.path)) this.last.push({ file, excerpt: r.excerpt, words: r.foundWords });
         if (this.last.length >= MAX_RESULTS) break;
       }
     } catch (err) {
@@ -1496,6 +1506,8 @@ class LynxView extends ItemView {
     const sel = this.s.selection;
     if (sel?.type === 'folder') sel.path = moved(sel.path);
     this.s.expandedFolders = this.s.expandedFolders.map(moved);
+    this.s.hiddenFolders = this.s.hiddenFolders.map(moved);
+    if (this.s.hiddenFolders.length) this.plugin.settingTab.update();
   }
 
   // ---------------- data ----------------
@@ -1510,7 +1522,7 @@ class LynxView extends ItemView {
 
   /** Bring the tag index up to date: full scan only when needed, else just the changed notes. */
   syncIndex() {
-    if (!this.index) this.index = new TagIndex(this.app);
+    if (!this.index) this.index = new TagIndex(this.app, (p) => this.plugin.isHidden(p));
     if (this.needFullIndex) {
       this.index.rebuild();
       this.needFullIndex = false;
@@ -1526,7 +1538,8 @@ class LynxView extends ItemView {
     const sel = s.selection;
     const ok =
       (sel?.type === 'all' && s.showFolders) ||
-      (sel?.type === 'folder' && s.showFolders && this.app.vault.getAbstractFileByPath(sel.path) instanceof TFolder) ||
+      (sel?.type === 'folder' && s.showFolders && !this.plugin.isHidden(sel.path) &&
+        this.app.vault.getAbstractFileByPath(sel.path) instanceof TFolder) ||
       (sel?.type === 'tag' && s.showNavTags && (this.index.tagMap.has(sel.key) || sel.key === this.pendingTagKey)) ||
       (sel?.type === 'untagged' && this.showsUntagged());
     if (ok) return;
@@ -1565,7 +1578,7 @@ class LynxView extends ItemView {
     let files = [];
     if (sel?.type === 'all') {
       // The vault parent: everything, subfolders included.
-      files = this.app.vault.getFiles().filter((f) => isListable(this.app, f));
+      files = this.app.vault.getFiles().filter((f) => isListable(this.app, f) && !this.plugin.isHidden(f.path));
     } else if (sel?.type === 'folder') {
       const folder = this.app.vault.getAbstractFileByPath(sel.path);
       if (folder instanceof TFolder) files = folder.children.filter((c) => c instanceof TFile && isListable(this.app, c));
@@ -1596,7 +1609,7 @@ class LynxView extends ItemView {
 
   sortedFolders(folder) {
     return folder.children
-      .filter((c) => c instanceof TFolder)
+      .filter((c) => c instanceof TFolder && !this.plugin.isHidden(c.path))
       .sort((a, b) => collator.compare(a.name, b.name));
   }
 
@@ -1728,7 +1741,7 @@ class LynxView extends ItemView {
       for (const f of files) await this.app.workspace.getLeaf('tab').openFile(f);
     });
     addMenuItem(menu, 'Move to…', 'folder-input',
-      () => new FolderPicker(this.app, (folder) => this.moveFiles(files, folder)).open());
+      () => new FolderPicker(this.app, (p) => this.plugin.isHidden(p), (folder) => this.moveFiles(files, folder)).open());
     menu.addSeparator();
     menu.addItem((i) => i.setTitle(`Delete ${plural(files.length, 'file')}`).setIcon('trash-2').setWarning(true)
       .onClick(() => this.confirmDelete(files)));
@@ -1741,6 +1754,7 @@ class LynxView extends ItemView {
     this.showFileMenu(e, folder, (menu) => {
       addMenuItem(menu, 'New note', 'square-pen', () => this.createNote(folder));
       addMenuItem(menu, 'Rename…', 'pencil', () => this.promptRenameFolder(folder));
+      addMenuItem(menu, 'Hide folder…', 'eye-off', () => this.confirmHideFolder(folder));
     });
   }
 
@@ -1882,6 +1896,19 @@ class LynxView extends ItemView {
     await this.plugin.applySettings();
 
     new Notice(`Deleted #${path} from ${summary}.`);
+  }
+
+  confirmHideFolder(folder) {
+    new ConfirmModal(this.app, {
+      title: `Hide “${folder.name}”?`,
+      text: 'Lynx will stop showing this folder, its subfolders and their notes, including in tags and search. '
+        + 'Nothing is deleted. To show it again, remove it under Settings → Lynx → Advanced.',
+      action: 'Hide',
+      onConfirm: () => {
+        this.s.hiddenFolders.push(folder.path);
+        this.plugin.applySettings({ reindex: true, refreshTab: true });
+      },
+    }).open();
   }
 
   promptRenameFolder(folder) {
@@ -2269,7 +2296,7 @@ class LynxView extends ItemView {
   }
 
   reveal(file) {
-    if (!file?.parent) return;
+    if (!file?.parent || this.plugin.isHidden(file.path)) return;
     if (!this.s.showFolders) { this.showPane('list'); this.setActive(file.path, true); return; }
     const exp = this.s.expandedFolders;
     for (let p = file.parent.parent; p && !p.isRoot(); p = p.parent) if (!exp.includes(p.path)) exp.push(p.path);
@@ -2412,6 +2439,7 @@ class LynxSettingTab extends PluginSettingTab {
     super(app, plugin);
     this.plugin = plugin;
     this.containerEl.addClass('lynx-settings');
+    this.applyHidden = debounce(() => this.plugin.applySettings({ reindex: true }), 600, true);
   }
 
   // Obsidian's declarative settings: renders grouped rows under each heading.
@@ -2448,15 +2476,39 @@ class LynxSettingTab extends PluginSettingTab {
           toggle('Properties', 'editorProps'),
         ],
       },
+      // Appears once a folder has been hidden (right-click a folder). Emptying the field
+      // keeps it on screen for now; it goes away the next time the tab is opened.
+      ...(this.plugin.settings.hiddenFolders.length ? [{
+        type: 'group',
+        heading: 'Advanced',
+        items: [{
+          name: 'Hidden folders',
+          desc: 'Also hidden from tags and search. Comma-separated.',
+          control: { type: 'text', key: 'hiddenFolders', placeholder: 'Example: attachments' },
+        }],
+      }] : []),
     ];
+  }
+
+  /** Re-read the definitions for the next visit, without redrawing under the user. */
+  hide() {
+    this.settingItems = this.getSettingDefinitions();
   }
 
   getControlValue(key) {
     const v = this.plugin.settings[key];
+    if (key === 'hiddenFolders') return v.join(', ');
     return typeof v === 'number' ? String(v) : v; // dropdowns hold strings
   }
 
   async setControlValue(key, value) {
+    if (key === 'hiddenFolders') {
+      // Typing fires this on every keystroke: parse now, rescan once typing pauses.
+      const paths = value.split(',').map((p) => normalizePath(p.trim()).replace(/^\/+|\/+$/g, '')).filter(Boolean);
+      this.plugin.settings.hiddenFolders = [...new Set(paths)];
+      this.applyHidden();
+      return;
+    }
     this.plugin.settings[key] = typeof DEFAULT_SETTINGS[key] === 'number' ? Number(value) : value;
     await this.plugin.applySettings();
   }
@@ -2472,7 +2524,7 @@ module.exports = class LynxPlugin extends Plugin {
     this.saveSoon = debounce(() => this.saveSettings(), 500, true);
     this.thumbs = new ThumbnailCache(this.app);
     this.register(() => this.thumbs.clear());
-    this.search = new SearchIndex(this.app);
+    this.search = new SearchIndex(this.app, (p) => this.isHidden(p));
     this.search.attach(this);
     this.strips = new NoteStrips(this);
     this.strips.attach();
@@ -2480,7 +2532,8 @@ module.exports = class LynxPlugin extends Plugin {
     this.registerView(VIEW_TYPE, (leaf) => new LynxView(leaf, this));
     // Lets the core Page Preview plugin show note previews when hovering list rows.
     this.registerHoverLinkSource(HOVER_SOURCE, { display: 'Lynx', defaultMod: true });
-    this.addSettingTab(new LynxSettingTab(this.app, this));
+    this.settingTab = new LynxSettingTab(this.app, this);
+    this.addSettingTab(this.settingTab);
 
     this.addCommand({ id: 'open', name: 'Open', callback: () => this.activate(true) });
     this.addCommand({ id: 'search', name: 'Search notes', callback: () => new SearchModal(this).open() });
@@ -2530,13 +2583,22 @@ module.exports = class LynxPlugin extends Plugin {
     await this.saveData(this.settings);
   }
 
-  /** Save, then redraw every Lynx view with the new settings. */
-  async applySettings() {
+  isHidden(path) {
+    return isHiddenPath(this.settings.hiddenFolders, path);
+  }
+
+  /** Save, then redraw every Lynx view with the new settings. `reindex` rescans tags too. */
+  async applySettings({ reindex = false, refreshTab = false } = {}) {
     await this.saveSettings();
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
-      if (leaf.view instanceof LynxView) leaf.view.refresh(true);
+      if (!(leaf.view instanceof LynxView)) continue;
+      if (reindex) leaf.view.needFullIndex = true;
+      leaf.view.refresh(true);
     }
     this.strips.refreshAll();
+    // Obsidian re-reads a settings tab's values only on update(), so refresh it when
+    // something other than its own field changed them. Not while typing in it.
+    if (refreshTab) this.settingTab.update();
   }
 };
 
