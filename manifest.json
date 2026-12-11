@@ -1,7 +1,7 @@
 {
   "id": "lynx",
   "name": "Lynx",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "minAppVersion": "1.13.1",
   "description": "A lean two-pane navigator: folders above tags, uniform note rows, tag icons, drag notes onto tags or folders.",
   "author": "Alex Walker",
