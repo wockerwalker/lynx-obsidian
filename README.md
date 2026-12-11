@@ -47,6 +47,8 @@ On desktop and tablet:
 
 Find notes by title or text. Every word must match, and `"quotes"` search for an exact phrase. Title matches come first.
 
+If the [Omnisearch](https://github.com/scambier/obsidian-omnisearch) plugin is enabled, Lynx uses it for search, including its ranking and fuzzy matching.
+
 ### Above the note title
 
 Each note gets one quiet line showing its tags and a count of its links and backlinks. Add a tag from the **+** button, or open the link count to jump to a connected note.

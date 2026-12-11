@@ -973,20 +973,28 @@ class SearchIndex {
   }
 }
 
+/** Omnisearch's API, or null when the plugin isn't installed and enabled. */
+function omnisearchApi(app) {
+  return app.plugins?.plugins?.omnisearch?.api ?? null;
+}
+
 /** Type to find notes by title or text; pick one to open it. */
 class SearchModal extends SuggestModal {
   constructor(plugin) {
     super(plugin.app);
     this.plugin = plugin;
     this.index = plugin.search;
+    this.omni = omnisearchApi(plugin.app);
+    this.token = 0;
+    this.last = [];
     this.limit = MAX_RESULTS;
-    this.setPlaceholder('Search notes');
+    this.setPlaceholder(this.omni ? 'Omnisearch notes' : 'Search notes');
     this.modalEl.addClass('lynx-search-modal');
   }
 
   onOpen() {
     super.onOpen();
-    if (!this.index.loaded) {
+    if (!this.omni && !this.index.loaded) {
       // Re-run the current query once every note has been read.
       this.index.load().then(() => this.inputEl.dispatchEvent(new Event('input')));
     }
@@ -995,23 +1003,51 @@ class SearchModal extends SuggestModal {
   getSuggestions(query) {
     this.terms = parseQuery(query);
     if (!this.terms.length) { this.emptyStateText = 'Type to search notes'; return []; }
+    if (this.omni) return this.omniSuggestions(query);
     if (!this.index.loaded) { this.emptyStateText = 'Reading notes…'; return []; }
     this.emptyStateText = 'No matches';
-    return this.index.search(query);
+    return this.index.search(query).map((file) => ({ file }));
   }
 
-  renderSuggestion(file, el) {
-    const terms = this.terms;
+  /** Omnisearch, debounced. A superseded call keeps showing the last results. */
+  async omniSuggestions(query) {
+    const token = ++this.token;
+    await new Promise((resolve) => window.setTimeout(resolve, 200));
+    if (token !== this.token) return this.last;
+    this.emptyStateText = 'No matches';
+    try {
+      const results = await this.omni.search(query);
+      if (token !== this.token) return this.last;
+      this.last = [];
+      for (const r of results) {
+        const file = this.app.vault.getFileByPath(r.path);
+        if (file) this.last.push({ file, excerpt: r.excerpt, words: r.foundWords });
+        if (this.last.length >= MAX_RESULTS) break;
+      }
+    } catch (err) {
+      reportError('Omnisearch failed', err);
+      this.last = [];
+    }
+    return this.last;
+  }
+
+  renderSuggestion({ file, excerpt, words }, el) {
+    const terms = words?.length ? words : this.terms;
     el.addClass('lynx-search-result');
     highlightInto(el.createDiv('lynx-search-title'), file.basename, terms);
     const snippet = el.createDiv('lynx-search-snippet');
+    if (excerpt !== undefined) {
+      const text = excerpt.replace(/<br\s*\/?>/gi, ' ').replace(/\s+/g, ' ').trim();
+      if (text) highlightInto(snippet, text, terms); else snippet.remove();
+      return;
+    }
     this.app.vault.cachedRead(file).then((text) => {
       const s = snippetAround(text, terms);
       if (s) highlightInto(snippet, s, terms); else snippet.remove();
     }).catch(() => snippet.remove());
   }
 
-  onChooseSuggestion(file, evt) {
+  onChooseSuggestion({ file }, evt) {
     this.plugin.openFile(file, Keymap.isModEvent(evt));
   }
 }
