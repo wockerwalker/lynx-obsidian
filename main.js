@@ -65,7 +65,8 @@ const DEFAULT_SETTINGS = {
   tagIcons: {},          // lowercased tag path (no '#') -> icon id
   expandedFolders: [],
   expandedTags: [],
-  selection: null,       // {type:'folder', path} | {type:'tag', key} | {type:'untagged'}
+  vaultCollapsed: false, // the vault-name parent at the top of the folder tree
+  selection: null,       // {type:'all'} | {type:'folder', path} | {type:'tag', key} | {type:'untagged'}
 };
 
 const SORT_OPTIONS = {
@@ -168,6 +169,16 @@ function fileKind(ext) {
   if (VIDEO_EXTS.has(ext)) return 'video';
   if (ext === 'pdf' || ext === 'canvas' || ext === 'base') return ext;
   return 'other';
+}
+
+/** Parent folders read as open or stacked; the icon replaces a chevron. */
+function folderIcon(hasChildren, expanded) {
+  return !hasChildren ? FOLDER_ICON : expanded ? 'folder-open' : 'folders';
+}
+
+/** Parent tags show a stack when collapsed; a custom icon always wins. */
+function tagIcon(custom, hasChildren, expanded) {
+  return custom || (hasChildren && !expanded ? 'tags' : DEFAULT_TAG_ICON);
 }
 
 /** Files a folder lists: anything Obsidian (or a plugin) can open. */
@@ -1514,14 +1525,14 @@ class LynxView extends ItemView {
     const s = this.s;
     const sel = s.selection;
     const ok =
+      (sel?.type === 'all' && s.showFolders) ||
       (sel?.type === 'folder' && s.showFolders && this.app.vault.getAbstractFileByPath(sel.path) instanceof TFolder) ||
       (sel?.type === 'tag' && s.showNavTags && (this.index.tagMap.has(sel.key) || sel.key === this.pendingTagKey)) ||
       (sel?.type === 'untagged' && this.showsUntagged());
     if (ok) return;
-    const folder = s.showFolders && this.sortedFolders(this.app.vault.getRoot())[0];
     const tag = s.showNavTags && this.index.sortedChildren()[0];
     s.selection =
-      folder ? { type: 'folder', path: folder.path } :
+      s.showFolders ? { type: 'all' } :
       tag ? { type: 'tag', key: tag.key } :
       this.showsUntagged() ? { type: 'untagged' } : null;
   }
@@ -1552,7 +1563,10 @@ class LynxView extends ItemView {
   computeItems() {
     const sel = this.s.selection;
     let files = [];
-    if (sel?.type === 'folder') {
+    if (sel?.type === 'all') {
+      // The vault parent: everything, subfolders included.
+      files = this.app.vault.getFiles().filter((f) => isListable(this.app, f));
+    } else if (sel?.type === 'folder') {
       const folder = this.app.vault.getAbstractFileByPath(sel.path);
       if (folder instanceof TFolder) files = folder.children.filter((c) => c instanceof TFile && isListable(this.app, c));
     } else if (sel?.type === 'tag') {
@@ -1571,6 +1585,7 @@ class LynxView extends ItemView {
 
   selectionLabel() {
     const sel = this.s.selection;
+    if (sel?.type === 'all') return this.app.vault.getName();
     if (sel?.type === 'folder') return this.app.vault.getAbstractFileByPath(sel.path)?.name ?? '';
     if (sel?.type === 'tag') return this.index.tagMap.get(sel.key)?.path ?? '';
     if (sel?.type === 'untagged') return 'Untagged';
@@ -1596,7 +1611,7 @@ class LynxView extends ItemView {
       const subs = this.sortedFolders(folder);
       const expanded = s.expandedFolders.includes(folder.path);
       const item = this.navItem(el, {
-        depth, label: folder.name, icon: FOLDER_ICON,
+        depth, label: folder.name, icon: folderIcon(subs.length > 0, expanded),
         hasChildren: subs.length > 0, expanded,
         selected: sel?.type === 'folder' && sel.path === folder.path,
         onToggle: () => this.toggleExpanded('expandedFolders', folder.path),
@@ -1611,7 +1626,7 @@ class LynxView extends ItemView {
       const kids = this.index.sortedChildren(node);
       const expanded = s.expandedTags.includes(node.key);
       const item = this.navItem(el, {
-        depth, label: node.name, icon: s.tagIcons[node.key] || DEFAULT_TAG_ICON,
+        depth, label: node.name, icon: tagIcon(s.tagIcons[node.key], kids.length > 0, expanded),
         hasChildren: kids.length > 0, expanded,
         selected: sel?.type === 'tag' && sel.key === node.key,
         onToggle: () => this.toggleExpanded('expandedTags', node.key),
@@ -1630,7 +1645,26 @@ class LynxView extends ItemView {
         onSelect: () => new SearchModal(this.plugin).open(),
       }));
     }
-    if (s.showFolders) sections.push(() => this.sortedFolders(this.app.vault.getRoot()).forEach((f) => renderFolder(f, 0)));
+    if (s.showFolders) {
+      sections.push(() => {
+        // The vault itself is a virtual parent of every folder; selecting it lists all notes.
+        const root = this.app.vault.getRoot();
+        const subs = this.sortedFolders(root);
+        const expanded = !s.vaultCollapsed;
+        const item = this.navItem(el, {
+          depth: 0, label: this.app.vault.getName(), icon: folderIcon(subs.length > 0, expanded),
+          hasChildren: subs.length > 0, expanded,
+          selected: sel?.type === 'all',
+          onToggle: () => { s.vaultCollapsed = !s.vaultCollapsed; this.plugin.saveSoon(); this.renderNav(); },
+          onSelect: () => this.select({ type: 'all' }),
+          onMenu: (e) => this.showFileMenu(e, root, (menu) => {
+            addMenuItem(menu, 'New note', 'square-pen', () => this.createNote(root));
+          }),
+        });
+        this.makeDropTarget(item, 'move', (files) => this.moveFiles(files, root));
+        if (expanded) subs.forEach((f) => renderFolder(f, 1));
+      });
+    }
     if (s.showNavTags || this.showsUntagged()) {
       sections.push(() => {
         if (s.showNavTags) this.index.sortedChildren().forEach((n) => renderTag(n, 0));
@@ -1652,20 +1686,14 @@ class LynxView extends ItemView {
     if (o.selected) item.addClass('is-selected');
     item.style.setProperty('--lynx-depth', String(o.depth)); // indent: see .lynx-nav-item
 
-    // One icon slot for every item, so labels line up: parents show a chevron
-    // there instead of their icon; everything else shows its icon.
+    // One icon slot for every item, so labels line up. Parents have no chevron:
+    // the icon itself says whether they're open (see folderIcon, tagIcon).
     const slot = item.createSpan('lynx-nav-icon');
-    if (o.hasChildren) {
-      slot.addClass('is-chevron');
-      if (!o.expanded) slot.addClass('is-collapsed');
-      setIcon(slot, 'chevron-down');
-    } else if (o.icon) {
-      setIcon(slot, o.icon);
-    }
+    if (o.icon) setIcon(slot, o.icon);
     item.createSpan({ cls: 'lynx-nav-label', text: o.label });
 
     item.addEventListener('click', (e) => {
-      // Clicking the chevron toggles; elsewhere selects.
+      // Clicking the icon toggles a parent; elsewhere selects.
       if (o.hasChildren && e.clientX <= slot.getBoundingClientRect().right + 2) o.onToggle();
       else o.onSelect();
     });
@@ -2245,7 +2273,8 @@ class LynxView extends ItemView {
     if (!this.s.showFolders) { this.showPane('list'); this.setActive(file.path, true); return; }
     const exp = this.s.expandedFolders;
     for (let p = file.parent.parent; p && !p.isRoot(); p = p.parent) if (!exp.includes(p.path)) exp.push(p.path);
-    this.select({ type: 'folder', path: file.parent.path });
+    this.s.vaultCollapsed = false;
+    this.select(file.parent.isRoot() ? { type: 'all' } : { type: 'folder', path: file.parent.path });
     this.setActive(file.path, true);
   }
 

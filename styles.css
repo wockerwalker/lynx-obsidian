@@ -68,7 +68,7 @@
   color: var(--text-on-accent);
 }
 
-/* One fixed slot per item: an icon, or a chevron for parents */
+/* One fixed slot per item, holding its icon */
 .lynx-nav-icon {
   flex: none;
   width: var(--lynx-nav-slot);
@@ -87,17 +87,8 @@
   height: 16px;
 }
 
-.lynx-nav-icon.is-chevron svg {
-  width: 14px;
-  height: 14px;
-  transition: transform 100ms ease;
-}
-
-.lynx-nav-icon.is-chevron.is-collapsed svg {
-  transform: rotate(-90deg);
-}
-
 .lynx-nav-label {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -571,11 +562,6 @@
 .is-mobile .lynx-nav-icon svg {
   width: 18px;
   height: 18px;
-}
-
-.is-mobile .lynx-nav-icon.is-chevron svg {
-  width: 16px;
-  height: 16px;
 }
 
 .is-mobile .lynx-nav-item:active {

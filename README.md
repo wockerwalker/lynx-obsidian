@@ -23,6 +23,8 @@ Wondering how this differs from Notebook Navigator? Lynx sets itself apart in 3 
 ### Folders and tags
 
 - Folders sit above tags, and nested tags form a tree.
+- The vault sits at the top of the folder tree; select it to see every note, subfolders included.
+- Parents show their state in the icon: stacked folders or tags when collapsed, open folder or single tag when expanded.
 - **Untagged** collects the notes that have no tags.
 - Give any tag its own icon.
 - Rename or delete a tag across every note that uses it.
