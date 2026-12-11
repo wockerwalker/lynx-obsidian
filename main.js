@@ -682,6 +682,8 @@ class ThumbnailCache {
  * as they scroll into view, so opening it stays quick. When the tag has a
  * custom icon, a button resets it to the default.
  */
+const HOVER_SOURCE = 'lynx';
+
 class IconPicker extends Modal {
   constructor(app, current, onPick) {
     super(app);
@@ -2032,6 +2034,14 @@ class LynxView extends ItemView {
       prevRow()?.removeClass('is-before-hover');
     });
 
+    row.addEventListener('mouseover', (e) => {
+      if (this.picked.size || e.buttons) return;
+      this.app.workspace.trigger('hover-link', {
+        event: e, source: HOVER_SOURCE, hoverParent: this, targetEl: row,
+        linktext: file.path, sourcePath: file.path,
+      });
+    });
+
     row.addEventListener('click', (e) => this.onRowClick(file, e));
     row.addEventListener('auxclick', (e) => { if (e.button === 1) this.openFile(file, 'tab'); });
     row.addEventListener('contextmenu', (e) => {
@@ -2403,6 +2413,8 @@ module.exports = class LynxPlugin extends Plugin {
     this.strips.attach();
 
     this.registerView(VIEW_TYPE, (leaf) => new LynxView(leaf, this));
+    // Lets the core Page Preview plugin show note previews when hovering list rows.
+    this.registerHoverLinkSource(HOVER_SOURCE, { display: 'Lynx', defaultMod: true });
     this.addSettingTab(new LynxSettingTab(this.app, this));
 
     this.addCommand({ id: 'open', name: 'Open', callback: () => this.activate(true) });
@@ -2462,3 +2474,5 @@ module.exports = class LynxPlugin extends Plugin {
     this.strips.refreshAll();
   }
 };
+
+/* nosourcemap */
