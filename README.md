@@ -10,6 +10,14 @@ A lean two-pane navigator for Obsidian, inspired by the best of Bear Notes, Appl
 
 Lynx opens in the left sidebar. When the sidebar is too narrow for two panes, it shows one at a time, and on touch screens you can swipe right to go back.
 
+## Lynx vs Notebook Navigator
+
+Wondering how this differs from Notebook Navigator? Lynx sets itself apart in 3 ways:
+
+1. **Refinement:** Lynx is opinionated about simplicity and polish. NN eschews simplicity and polish for infinite flexibility.
+2. **Noise:** NN doesn't touch the editor, whereas Lynx streamlines it with a quiet line for tags and links.
+3. **Performance:** Lynx clocks in under 3% of the size of NN, and is faster as a result.
+
 ## Features
 
 ### Folders and tags
@@ -46,6 +54,14 @@ Each note gets one quiet line showing its tags and a count of its links and back
 > [!NOTE]
 > Lynx **hides the properties block by default**. Your properties are not changed. To see them, turn on **Properties** under **Editor** in the Lynx settings.
 
+### Light and dark
+
+Lynx follows your Obsidian theme and color scheme.
+
+![Lynx in dark mode: folders and tags, the notes list with a selected note, and the editor](images/screenshot-dark.webp)
+
+![Lynx in light mode: folders and tags, the notes list with a selected note, and the editor](images/screenshot-light.webp)
+
 ## Commands
 
 | Command | What it does |
@@ -81,4 +97,4 @@ Lynx collects no data and needs no account. If a note embeds an image from the w
 
 ---
 
-Lynx is an independent plugin and is not affiliated with Bear, Apple or Craft.
+Lynx is an independent plugin and is not affiliated with Bear, Apple, Craft or Notebook Navigator.
