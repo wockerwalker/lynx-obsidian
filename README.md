@@ -26,6 +26,7 @@ Wondering how this differs from Notebook Navigator? Lynx sets itself apart in 3 
 - Give any tag its own icon.
 - Rename or delete a tag across every note that uses it.
 - Create a new note directly in a folder or with a tag.
+- Hide a folder or tag from its right-click menu. Show it again under **Advanced** in the Lynx settings.
 
 ### Notes list
 
@@ -77,6 +78,7 @@ No hotkeys are set by default. You can add your own under **Settings → Hotkeys
 - **Navigation:** show or hide Search, Folders and Tags.
 - **Notes list:** density, sort order and grouping.
 - **Editor:** show or hide tags, links and properties.
+- **Advanced:** hidden folders and tags.
 
 ## What Lynx changes in your notes
 
