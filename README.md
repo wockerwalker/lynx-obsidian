@@ -31,7 +31,7 @@ Wondering how this differs from Notebook Navigator? Lynx sets itself apart in 3 
 
 - Rows of uniform height with title, preview text, tags and an image thumbnail.
 - Three densities: Comfortable, Cozy and Compact.
-- Sort by modified date, created date or title. Group by date or folder.
+- Sort by modified date, created date or title. Group by date, folder or status.
 - Show a status property as a coloured dot before each note's tags: green for done, yellow for doing, orange for paused, red for dropped.
 
 ### Drag and drop

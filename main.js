@@ -80,7 +80,7 @@ const SORT_OPTIONS = {
   'title-desc': 'Title (Z–A)',
 };
 
-const GROUP_OPTIONS = { none: 'None', date: 'Date', folder: 'Folder' };
+const GROUP_OPTIONS = { none: 'None', date: 'Date', folder: 'Folder', status: 'Status' };
 
 // ======================================================================
 // Small helpers
@@ -254,6 +254,8 @@ const STATUS_COLORS = {
   red: ['dnf', 'dropped', 'abandoned', 'cancelled', 'canceled'],
 };
 const STATUS_COLOR = new Map(Object.entries(STATUS_COLORS).flatMap(([color, values]) => values.map((v) => [v, color])));
+// Grouped by status: no status first, then in progress, not started (or unknown), paused, done, dropped.
+const STATUS_RANK = { yellow: 0, none: 1, orange: 2, green: 3, red: 4 };
 
 /** A note's value for the status property: the first item of a list, a link's target, or null. */
 function fileStatus(app, file, prop) {
@@ -569,9 +571,9 @@ function sortFiles(files, sortOrder) {
 
 /**
  * Turn a sorted file list into list entries, optionally with group headers.
- * Files keep their sort order inside each group.
+ * Files keep their sort order inside each group. statusOf(file) gives a note's status, or null.
  */
-function buildEntries(files, groupBy, sortOrder) {
+function buildEntries(files, groupBy, sortOrder, statusOf) {
   const plain = () => files.map((file) => ({ kind: 'file', key: file.path, file }));
   if (groupBy === 'none' || !files.length) return plain();
 
@@ -582,6 +584,12 @@ function buildEntries(files, groupBy, sortOrder) {
     let g;
     if (groupBy === 'date') {
       g = dateGroup(field === 'created' ? file.stat.ctime : file.stat.mtime);
+    } else if (groupBy === 'status') {
+      // Notes without a status come first, under "No status".
+      const status = statusOf(file);
+      const key = status?.toLowerCase() ?? '';
+      const rank = status ? STATUS_RANK[STATUS_COLOR.get(key) ?? 'none'] : -1;
+      g = { key: `status:${key}`, label: status ?? 'No status', rank: [rank, key] };
     } else {
       const p = file.parent?.path ?? '/';
       g = { key: p, label: p === '/' ? 'Vault root' : p, rank: p };
@@ -594,6 +602,9 @@ function buildEntries(files, groupBy, sortOrder) {
   if (groupBy === 'date') {
     const oldestFirst = field !== 'title' && dir === 'asc';
     list.sort((a, b) => (oldestFirst ? a.rank - b.rank : b.rank - a.rank));
+  } else if (groupBy === 'status') {
+    if (list.length === 1) return plain(); // one status: a header adds nothing
+    list.sort((a, b) => a.rank[0] - b.rank[0] || collator.compare(a.rank[1], b.rank[1]));
   } else {
     if (list.length === 1) return plain(); // one folder: a header adds nothing
     list.sort((a, b) => collator.compare(a.rank, b.rank));
@@ -2056,7 +2067,8 @@ class LynxView extends ItemView {
     this.applyGeometry();
     this.items = this.computeItems();
     this.paths = this.items.map((f) => f.path);
-    this.entries = buildEntries(this.items, this.s.groupBy, this.s.sortOrder);
+    const statusOf = (f) => fileStatus(this.app, f, this.s.statusProperty);
+    this.entries = buildEntries(this.items, this.s.groupBy, this.s.sortOrder, statusOf);
     this.offsets = [];
     let y = 0;
     for (const e of this.entries) {
