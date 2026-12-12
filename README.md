@@ -31,7 +31,8 @@ Wondering how this differs from Notebook Navigator? Lynx sets itself apart in 3 
 
 - Rows of uniform height with title, preview text, tags and an image thumbnail.
 - Three densities: Comfortable, Cozy and Compact.
-- Sort by modified date, created date or title. Group by date or folder.
+- Sort by modified date, created date or title. Group by date, folder or status, everywhere or per folder or tag (right-click it).
+- Show a status property as a coloured dot before each note's tags: green for done, yellow for doing, orange for paused, red for dropped. Click a dot to change the note's status.
 
 ### Drag and drop
 
@@ -52,7 +53,7 @@ If the [Omnisearch](https://github.com/scambier/obsidian-omnisearch) plugin is e
 Each note gets one quiet line showing its tags and a count of its links and backlinks. Add a tag from the **+** button, or open the link count to jump to a connected note.
 
 > [!NOTE]
-> Lynx **hides the properties block by default**. Your properties are not changed. To see them, turn on **Properties** under **Editor** in the Lynx settings.
+> Lynx **hides the properties block by default**. Your properties are not changed. To see them, turn on **Properties** under **Editor** in the Lynx settings. The block then leaves out the tags and status, which the quiet line already shows.
 
 ### Light and dark
 
@@ -75,7 +76,7 @@ No hotkeys are set by default. You can add your own under **Settings → Hotkeys
 ## Settings
 
 - **Navigation:** show or hide Search, Folders and Tags.
-- **Notes list:** density, sort order and grouping.
+- **Notes list:** density, sort order, grouping and status property.
 - **Editor:** show or hide tags, links and properties.
 
 ## What Lynx changes in your notes
@@ -86,6 +87,7 @@ Lynx only edits notes when you ask it to:
 - **Removing a tag** from a note takes it out of that property.
 - **Renaming a tag** updates it in properties and in the text, including nested tags. Renaming to an existing tag merges the two.
 - **Deleting a tag** removes it from properties. Where it is written in the text, the word stays and only the `#` is removed.
+- **Changing a status** from its dot writes it to the note's status property.
 
 Tag edits keep each note's created and modified dates. Deleted files go to the trash, following your Obsidian settings.
 

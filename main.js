@@ -56,6 +56,8 @@ const DEFAULT_SETTINGS = {
   density: 'comfortable',
   sortOrder: 'modified-desc',
   groupBy: 'none',
+  groupByFor: {},        // a folder's or tag's own Group by (see optionKey) -> GROUP_OPTIONS key
+  statusProperty: '',    // property shown as a coloured dot before a note's tags ('' = none)
   // Editor
   editorTags: true,      // tags above the note title
   editorLinks: true,     // links count above the note title
@@ -79,7 +81,7 @@ const SORT_OPTIONS = {
   'title-desc': 'Title (Z–A)',
 };
 
-const GROUP_OPTIONS = { none: 'None', date: 'Date', folder: 'Folder' };
+const GROUP_OPTIONS = { none: 'None', date: 'Date', folder: 'Folder', status: 'Status' };
 
 // ======================================================================
 // Small helpers
@@ -239,6 +241,75 @@ function thumbnailFor(app, file) {
     }
   }
   return null;
+}
+
+// ======================================================================
+// Status
+// ======================================================================
+
+// Status values (lowercased) with a colour; any other value gets a grey dot.
+const STATUS_COLORS = {
+  green: ['done', 'complete', 'completed', 'finished'],
+  yellow: ['doing', 'ongoing', 'active', 'started', 'in progress', 'in-progress', 'wip'],
+  orange: ['sidelined', 'paused', 'on hold', 'on-hold', 'blocked', 'waiting'],
+  red: ['dnf', 'dropped', 'abandoned', 'cancelled', 'canceled'],
+};
+const STATUS_COLOR = new Map(Object.entries(STATUS_COLORS).flatMap(([color, values]) => values.map((v) => [v, color])));
+// Grouped by status: no status first, then in progress, not started (or unknown), paused, done, dropped.
+const STATUS_RANK = { yellow: 0, none: 1, orange: 2, green: 3, red: 4 };
+const statusColor = (value) => STATUS_COLOR.get(value.toLowerCase()) ?? 'none';
+
+/** The frontmatter key for a property, matched ignoring case. */
+const propKey = (fm, prop) => Object.keys(fm).find((k) => k.toLowerCase() === prop.toLowerCase());
+
+/** A note's value for the status property: the first item of a list, a link's target, or null. */
+function fileStatus(app, file, prop) {
+  const fm = prop && app.metadataCache.getFileCache(file)?.frontmatter;
+  if (!fm) return null;
+  const key = propKey(fm, prop);
+  let v = key === undefined ? null : fm[key];
+  if (Array.isArray(v)) v = v[0];
+  if (v == null || typeof v === 'object') return null;
+  return String(v).replace(/^\[\[|\]\]$/g, '').split('|')[0].trim() || null;
+}
+
+/**
+ * A coloured dot for a note's status (colour from the CSS, see .lynx-status).
+ * Clicking it offers every status in use, to change the note's.
+ */
+function statusDot(parent, app, file, prop, value) {
+  const dot = parent.createSpan({
+    cls: 'lynx-status',
+    attr: { 'aria-label': value, 'data-color': statusColor(value) },
+  });
+  dot.addEventListener('click', (e) => {
+    e.stopPropagation(); // not a click on the row or line around it
+    statusMenu(app, file, prop, value).showAtMouseEvent(e);
+  });
+}
+
+/** Every value in use for the status property, in the order status groups use. */
+function statusValues(app, prop) {
+  const seen = new Map();
+  for (const f of app.vault.getMarkdownFiles()) {
+    const v = fileStatus(app, f, prop);
+    const k = v?.toLowerCase();
+    if (v && !seen.has(k)) seen.set(k, v);
+  }
+  const rank = (v) => STATUS_RANK[statusColor(v)];
+  return [...seen.values()].sort((a, b) => rank(a) - rank(b) || collator.compare(a, b));
+}
+
+function statusMenu(app, file, prop, current) {
+  const menu = new Menu();
+  for (const v of statusValues(app, prop)) {
+    menu.addItem((i) => i.setTitle(v).setChecked(v.toLowerCase() === current.toLowerCase()).onClick(() => {
+      app.fileManager.processFrontMatter(file, (fm) => {
+        fm[propKey(fm, prop) ?? prop] = v;
+      }).catch((err) => reportError('Couldn’t change the status', err));
+    }));
+  }
+  return menu;
 }
 
 // ======================================================================
@@ -536,9 +607,9 @@ function sortFiles(files, sortOrder) {
 
 /**
  * Turn a sorted file list into list entries, optionally with group headers.
- * Files keep their sort order inside each group.
+ * Files keep their sort order inside each group. statusOf(file) gives a note's status, or null.
  */
-function buildEntries(files, groupBy, sortOrder) {
+function buildEntries(files, groupBy, sortOrder, statusOf) {
   const plain = () => files.map((file) => ({ kind: 'file', key: file.path, file }));
   if (groupBy === 'none' || !files.length) return plain();
 
@@ -549,6 +620,12 @@ function buildEntries(files, groupBy, sortOrder) {
     let g;
     if (groupBy === 'date') {
       g = dateGroup(field === 'created' ? file.stat.ctime : file.stat.mtime);
+    } else if (groupBy === 'status') {
+      // Notes without a status come first, under "No status".
+      const status = statusOf(file);
+      const key = status?.toLowerCase() ?? '';
+      const rank = status ? STATUS_RANK[statusColor(status)] : -1;
+      g = { key: `status:${key}`, label: status ?? 'No status', rank: [rank, key] };
     } else {
       const p = file.parent?.path ?? '/';
       g = { key: p, label: p === '/' ? 'Vault root' : p, rank: p };
@@ -561,6 +638,9 @@ function buildEntries(files, groupBy, sortOrder) {
   if (groupBy === 'date') {
     const oldestFirst = field !== 'title' && dir === 'asc';
     list.sort((a, b) => (oldestFirst ? a.rank - b.rank : b.rank - a.rank));
+  } else if (groupBy === 'status') {
+    if (list.length === 1) return plain(); // one status: a header adds nothing
+    list.sort((a, b) => a.rank[0] - b.rank[0] || collator.compare(a.rank[1], b.rank[1]));
   } else {
     if (list.length === 1) return plain(); // one folder: a header adds nothing
     list.sort((a, b) => collator.compare(a.rank, b.rank));
@@ -1220,7 +1300,22 @@ class NoteStrips {
   }
 
   syncBody() {
-    document.body.toggleClass('lynx-hide-props', !this.plugin.settings.editorProps);
+    const s = this.plugin.settings;
+    document.body.toggleClass('lynx-hide-props', !s.editorProps);
+    // With properties shown, leave out the ones the quiet line already shows, and the
+    // whole block when nothing else is left (until a property is added: its new row shows it).
+    // A row being edited stays, so adding one of these properties can still set its value.
+    const keys = [s.editorTags && 'tags', this.enabled && s.statusProperty].filter(Boolean);
+    const quiet = keys.map((k) => `[data-property-key="${CSS.escape(k)}" i]`).join(', ');
+    const scope = '.workspace-leaf-content[data-type="markdown"]';
+    const shown = `.metadata-property:not(${quiet}), .metadata-property:focus-within`;
+    const css = quiet ? [
+      `${scope} .metadata-property:is(${quiet}):not(:focus-within) { display: none; }`,
+      `${scope} .metadata-container.metadata-container:not(:has(${shown})) { display: none; }`,
+    ].join('\n') : '';
+    // Runs on every refresh: rewriting unchanged CSS would still restyle the whole window.
+    this.propsStyle ??= document.head.createEl('style');
+    if (this.propsStyle.textContent !== css) this.propsStyle.textContent = css;
   }
 
   refreshAll() {
@@ -1249,6 +1344,7 @@ class NoteStrips {
 
   detachAll() {
     document.body.removeClass('lynx-hide-props');
+    this.propsStyle?.remove();
     for (const view of this.markdownViews()) this.detach(view);
   }
 
@@ -1269,7 +1365,7 @@ class NoteStrips {
     const file = view.file;
     const data = this.collect(file);
     const { editorTags, editorLinks, tagIcons } = this.plugin.settings;
-    const sig = JSON.stringify([file.path, data.tags, data.inCount, data.outCount, tagIcons, editorTags, editorLinks]);
+    const sig = JSON.stringify([file.path, data.status, data.tags, data.inCount, data.outCount, tagIcons, editorTags, editorLinks]);
     if (sig === st.sig) return;
     st.sig = sig;
     for (const el of [st.source, st.preview]) this.fill(el, view, data);
@@ -1289,13 +1385,15 @@ class NoteStrips {
     // A note linked both ways is listed (and counted) once, under Linked Notes.
     const linked = new Set(out.map((l) => l.file?.path));
     const inPaths = incomingPaths(this.app.metadataCache.resolvedLinks, file.path).filter((p) => !linked.has(p));
-    return { tags, inPaths, out, inCount: inPaths.length, outCount: out.length };
+    const status = fileStatus(this.app, file, this.plugin.settings.statusProperty);
+    return { status, tags, inPaths, out, inCount: inPaths.length, outCount: out.length };
   }
 
-  fill(el, view, { tags, inCount, outCount }) {
+  fill(el, view, { status, tags, inCount, outCount }) {
     el.empty();
     const { editorTags, editorLinks } = this.plugin.settings;
     const left = el.createDiv('lynx-strip-tags'); // kept when empty: it pushes the links right
+    if (status) statusDot(left, this.app, view.file, this.plugin.settings.statusProperty, status);
     if (editorTags) this.fillTags(left, view, tags);
     if (editorLinks && (inCount || outCount)) {
       const right = el.createDiv('lynx-strip-links');
@@ -1507,6 +1605,7 @@ class LynxView extends ItemView {
     if (sel?.type === 'folder') sel.path = moved(sel.path);
     this.s.expandedFolders = this.s.expandedFolders.map(moved);
     this.s.hiddenFolders = this.s.hiddenFolders.map(moved);
+    this.remapGroupByFor('folder:', moved);
     if (this.s.hiddenFolders.length) this.plugin.settingTab.update();
   }
 
@@ -1672,6 +1771,7 @@ class LynxView extends ItemView {
           onSelect: () => this.select({ type: 'all' }),
           onMenu: (e) => this.showFileMenu(e, root, (menu) => {
             addMenuItem(menu, 'New note', 'square-pen', () => this.createNote(root));
+            this.addGroupByMenu(menu, { type: 'all' });
           }),
         });
         this.makeDropTarget(item, 'move', (files) => this.moveFiles(files, root));
@@ -1753,14 +1853,59 @@ class LynxView extends ItemView {
   folderMenu(e, folder) {
     this.showFileMenu(e, folder, (menu) => {
       addMenuItem(menu, 'New note', 'square-pen', () => this.createNote(folder));
+      this.addGroupByMenu(menu, { type: 'folder', path: folder.path });
       addMenuItem(menu, 'Rename…', 'pencil', () => this.promptRenameFolder(folder));
       addMenuItem(menu, 'Hide folder…', 'eye-off', () => this.confirmHideFolder(folder));
+    });
+  }
+
+  /** Key for a folder's or tag's own list options: 'all', 'folder:<path>' or 'tag:<key>'. */
+  optionKey(sel) {
+    if (sel?.type === 'all') return 'all';
+    if (sel?.type === 'folder') return `folder:${sel.path}`;
+    if (sel?.type === 'tag') return `tag:${sel.key}`;
+    return null;
+  }
+
+  /** The folder's or tag's own Group by, else the default from the settings. */
+  groupByFor(sel) {
+    const own = this.s.groupByFor[this.optionKey(sel)];
+    return own in GROUP_OPTIONS ? own : this.s.groupBy;
+  }
+
+  /** Follow moved folders or renamed tags: `map` takes the path or key after `prefix`, null forgets it. */
+  remapGroupByFor(prefix, map) {
+    this.s.groupByFor = Object.fromEntries(Object.entries(this.s.groupByFor).flatMap(([k, v]) => {
+      if (!k.startsWith(prefix)) return [[k, v]];
+      const next = map(k.slice(prefix.length));
+      return next === null ? [] : [[prefix + next, v]];
+    }));
+  }
+
+  /** A "Group by" submenu for one folder or tag: the default from the settings, or its own choice. */
+  addGroupByMenu(menu, sel) {
+    const key = this.optionKey(sel);
+    const own = this.s.groupByFor[key];
+    const pick = (value) => {
+      if (value) this.s.groupByFor[key] = value;
+      else delete this.s.groupByFor[key];
+      this.plugin.applySettings();
+    };
+    menu.addItem((item) => {
+      const sub = item.setTitle('Group by').setIcon('list-tree').setSubmenu();
+      sub.addItem((i) => i.setTitle(`Default (${GROUP_OPTIONS[this.s.groupBy]})`)
+        .setChecked(!(own in GROUP_OPTIONS)).onClick(() => pick(null)));
+      sub.addSeparator();
+      for (const [value, label] of Object.entries(GROUP_OPTIONS)) {
+        sub.addItem((i) => i.setTitle(label).setChecked(own === value).onClick(() => pick(value)));
+      }
     });
   }
 
   tagMenu(e, node) {
     const menu = new Menu();
     addMenuItem(menu, 'New note', 'square-pen', () => this.createNote(null, node.path));
+    this.addGroupByMenu(menu, { type: 'tag', key: node.key });
     addMenuItem(menu, 'Rename…', 'pencil', () => this.promptRenameTag(node));
     addMenuItem(menu, 'Icon…', 'image', () => new IconPicker(this.app, this.s.tagIcons[node.key], (id) => {
       if (id) this.s.tagIcons[node.key] = id;
@@ -1890,6 +2035,7 @@ class LynxView extends ItemView {
 
     // Forget icons and expanded state for the deleted tags; move off the selection.
     const s = this.s;
+    this.remapGroupByFor('tag:', (t) => (isTagOrChild(t, key) ? null : t));
     for (const k of Object.keys(s.tagIcons)) if (isTagOrChild(k, key)) delete s.tagIcons[k];
     s.expandedTags = s.expandedTags.filter((k) => !isTagOrChild(k, key));
     if (s.selection?.type === 'tag' && isTagOrChild(s.selection.key, key)) s.selection = null;
@@ -1974,6 +2120,7 @@ class LynxView extends ItemView {
       this.pendingTagKey = nextSel;
       window.setTimeout(() => { if (this.pendingTagKey === nextSel) this.pendingTagKey = null; }, 5000);
     }
+    this.remapGroupByFor('tag:', (t) => remap(t) ?? t);
     await this.plugin.applySettings();
 
     new Notice(`Renamed #${oldPath} → #${newPath} in ${summary}.`);
@@ -2021,7 +2168,8 @@ class LynxView extends ItemView {
     this.applyGeometry();
     this.items = this.computeItems();
     this.paths = this.items.map((f) => f.path);
-    this.entries = buildEntries(this.items, this.s.groupBy, this.s.sortOrder);
+    const statusOf = (f) => fileStatus(this.app, f, this.s.statusProperty);
+    this.entries = buildEntries(this.items, this.groupByFor(this.s.selection), this.s.sortOrder, statusOf);
     this.offsets = [];
     let y = 0;
     for (const e of this.entries) {
@@ -2205,6 +2353,8 @@ class LynxView extends ItemView {
   }
 
   renderRowTags(file, el) {
+    const status = fileStatus(this.app, file, this.s.statusProperty);
+    if (status) statusDot(el, this.app, file, this.s.statusProperty, status);
     fileTags(this.app, file).forEach((t) => {
       const span = el.createSpan('lynx-row-tag');
       setIcon(span.createSpan('lynx-row-tag-icon'), this.s.tagIcons[t.toLowerCase()] || DEFAULT_TAG_ICON);
@@ -2440,6 +2590,7 @@ class LynxSettingTab extends PluginSettingTab {
     this.plugin = plugin;
     this.containerEl.addClass('lynx-settings');
     this.applyHidden = debounce(() => this.plugin.applySettings({ reindex: true }), 600, true);
+    this.applySoon = debounce(() => this.plugin.applySettings(), 600, true);
   }
 
   // Obsidian's declarative settings: renders grouped rows under each heading.
@@ -2464,7 +2615,13 @@ class LynxSettingTab extends PluginSettingTab {
         items: [
           dropdown('Density', 'density', DENSITY_OPTIONS),
           dropdown('Sort by', 'sortOrder', SORT_OPTIONS),
-          dropdown('Group by', 'groupBy', GROUP_OPTIONS),
+          { ...dropdown('Group by', 'groupBy', GROUP_OPTIONS), desc: 'Right-click a folder or tag to group it differently.' },
+          {
+            name: 'Status property',
+            desc: 'Shows this property as a coloured dot before a note’s tags: green for done, '
+              + 'yellow for doing, orange for paused, red for dropped, grey for anything else.',
+            control: { type: 'text', key: 'statusProperty', placeholder: 'Example: status' },
+          },
         ],
       },
       {
@@ -2502,6 +2659,12 @@ class LynxSettingTab extends PluginSettingTab {
   }
 
   async setControlValue(key, value) {
+    if (key === 'statusProperty') {
+      // Typing fires this on every keystroke: redraw once typing pauses.
+      this.plugin.settings.statusProperty = value.trim();
+      this.applySoon();
+      return;
+    }
     if (key === 'hiddenFolders') {
       // Typing fires this on every keystroke: parse now, rescan once typing pauses.
       const paths = value.split(',').map((p) => normalizePath(p.trim()).replace(/^\/+|\/+$/g, '')).filter(Boolean);
