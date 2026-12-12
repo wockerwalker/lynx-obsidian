@@ -70,6 +70,7 @@ Lynx follows your Obsidian theme and color scheme.
 | Open | Show the Lynx view |
 | Search notes | Search by title or text |
 | Reveal active file | Show the current file in its folder |
+| Add or remove current file from shortcuts | Pin the current file at the top of the sidebar, or unpin it |
 
 No hotkeys are set by default. You can add your own under **Settings → Hotkeys**.
 

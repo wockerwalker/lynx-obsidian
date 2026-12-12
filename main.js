@@ -1779,13 +1779,9 @@ class LynxView extends ItemView {
   }
 
   addShortcutItem(menu, file) {
-    const s = this.s;
-    const pinned = s.shortcuts.includes(file.path);
-    addMenuItem(menu, pinned ? 'Remove from shortcuts' : 'Add to shortcuts', pinned ? 'star-off' : 'star', () => {
-      s.shortcuts = pinned ? s.shortcuts.filter((p) => p !== file.path) : [...s.shortcuts, file.path];
-      this.plugin.saveSoon();
-      this.renderNav();
-    });
+    const pinned = this.s.shortcuts.includes(file.path);
+    addMenuItem(menu, pinned ? 'Remove from shortcuts' : 'Add to shortcuts', pinned ? 'star-off' : 'star',
+      () => this.plugin.toggleShortcut(file));
   }
 
   toggleExpanded(key, id) {
@@ -2620,9 +2616,34 @@ module.exports = class LynxPlugin extends Plugin {
         return true;
       },
     });
+    this.addCommand({
+      id: 'toggle-shortcut',
+      name: 'Add or remove current file from shortcuts',
+      checkCallback: (checking) => {
+        const file = this.app.workspace.getActiveFile();
+        if (!file) return false;
+        if (!checking) {
+          const pinned = this.toggleShortcut(file);
+          new Notice(pinned ? `Added “${file.basename}” to shortcuts` : `Removed “${file.basename}” from shortcuts`);
+        }
+        return true;
+      },
+    });
     this.app.workspace.onLayoutReady(() => {
       if (!this.app.workspace.getLeavesOfType(VIEW_TYPE).length) this.activate(false);
     });
+  }
+
+  /** Pin a file as a shortcut, or unpin it, and redraw the shortcuts. Returns whether it's now pinned. */
+  toggleShortcut(file) {
+    const s = this.settings;
+    const pinned = s.shortcuts.includes(file.path);
+    s.shortcuts = pinned ? s.shortcuts.filter((p) => p !== file.path) : [...s.shortcuts, file.path];
+    this.saveSoon();
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
+      if (leaf.view instanceof LynxView && leaf.view.navEl) leaf.view.renderNav();
+    }
+    return !pinned;
   }
 
   async activate(reveal) {
