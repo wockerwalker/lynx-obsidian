@@ -67,6 +67,7 @@ const DEFAULT_SETTINGS = {
   expandedTags: [],
   vaultCollapsed: false, // the vault-name parent at the top of the folder tree
   hiddenFolders: [],     // folder paths Lynx ignores, subfolders included
+  hiddenTags: [],        // lowercased tag paths left out of the sidebar, nested tags included
   selection: null,       // {type:'all'} | {type:'folder', path} | {type:'tag', key} | {type:'untagged'}
 };
 
@@ -318,6 +319,17 @@ async function removeFrontmatterTag(app, file, tag) {
 function isTagOrChild(tag, key) {
   const lower = tag.replace(/^#/, '').toLowerCase();
   return lower === key || lower.startsWith(`${key}/`);
+}
+
+/**
+ * One pattern for the hidden-tags list: a key matches a listed tag or anything
+ * nested under one, and * in a listed tag matches any characters (/ included).
+ * Null when nothing is hidden.
+ */
+function hiddenTagsRegExp(hidden) {
+  if (!hidden.length) return null;
+  const glob = (h) => h.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*');
+  return new RegExp(`^(?:${hidden.map(glob).join('|')})(?:/.*)?$`);
 }
 
 /**
@@ -1540,10 +1552,11 @@ class LynxView extends ItemView {
       (sel?.type === 'all' && s.showFolders) ||
       (sel?.type === 'folder' && s.showFolders && !this.plugin.isHidden(sel.path) &&
         this.app.vault.getAbstractFileByPath(sel.path) instanceof TFolder) ||
-      (sel?.type === 'tag' && s.showNavTags && (this.index.tagMap.has(sel.key) || sel.key === this.pendingTagKey)) ||
+      (sel?.type === 'tag' && s.showNavTags && !this.plugin.isTagHidden(sel.key) &&
+        (this.index.tagMap.has(sel.key) || sel.key === this.pendingTagKey)) ||
       (sel?.type === 'untagged' && this.showsUntagged());
     if (ok) return;
-    const tag = s.showNavTags && this.index.sortedChildren()[0];
+    const tag = s.showNavTags && this.visibleTags()[0];
     s.selection =
       s.showFolders ? { type: 'all' } :
       tag ? { type: 'tag', key: tag.key } :
@@ -1636,7 +1649,7 @@ class LynxView extends ItemView {
     };
 
     const renderTag = (node, depth) => {
-      const kids = this.index.sortedChildren(node);
+      const kids = this.visibleTags(node);
       const expanded = s.expandedTags.includes(node.key);
       const item = this.navItem(el, {
         depth, label: node.name, icon: tagIcon(s.tagIcons[node.key], kids.length > 0, expanded),
@@ -1680,7 +1693,7 @@ class LynxView extends ItemView {
     }
     if (s.showNavTags || this.showsUntagged()) {
       sections.push(() => {
-        if (s.showNavTags) this.index.sortedChildren().forEach((n) => renderTag(n, 0));
+        if (s.showNavTags) this.visibleTags().forEach((n) => renderTag(n, 0));
         if (this.showsUntagged()) {
           this.navItem(el, {
             depth: 0, label: 'Untagged', icon: DEFAULT_TAG_ICON, hasChildren: false,
@@ -1692,6 +1705,11 @@ class LynxView extends ItemView {
     }
     sections.forEach((render, i) => { if (i) el.createDiv('lynx-nav-sep'); render(); });
     el.scrollTop = scroll;
+  }
+
+  /** A tag's nested tags (or the top-level tags), minus hidden ones. */
+  visibleTags(node) {
+    return this.index.sortedChildren(node).filter((n) => !this.plugin.isTagHidden(n.key));
   }
 
   navItem(parent, o) {
@@ -1767,6 +1785,7 @@ class LynxView extends ItemView {
       else delete this.s.tagIcons[node.key];
       this.plugin.applySettings();
     }).open());
+    addMenuItem(menu, 'Hide tag…', 'eye-off', () => this.confirmHideTag(node));
     menu.addSeparator();
     menu.addItem((i) => i.setTitle('Delete…').setIcon('trash-2').setWarning(true).onClick(() => this.confirmDeleteTag(node)));
     menu.showAtMouseEvent(e);
@@ -1892,6 +1911,7 @@ class LynxView extends ItemView {
     const s = this.s;
     for (const k of Object.keys(s.tagIcons)) if (isTagOrChild(k, key)) delete s.tagIcons[k];
     s.expandedTags = s.expandedTags.filter((k) => !isTagOrChild(k, key));
+    s.hiddenTags = s.hiddenTags.filter((k) => !isTagOrChild(k, key));
     if (s.selection?.type === 'tag' && isTagOrChild(s.selection.key, key)) s.selection = null;
     await this.plugin.applySettings();
 
@@ -1907,6 +1927,20 @@ class LynxView extends ItemView {
       onConfirm: () => {
         this.s.hiddenFolders.push(folder.path);
         this.plugin.applySettings({ reindex: true, refreshTab: true });
+      },
+    }).open();
+  }
+
+  confirmHideTag(node) {
+    new ConfirmModal(this.app, {
+      title: `Hide #${node.path}?`,
+      text: 'Lynx will stop showing this tag and its nested tags in the sidebar. '
+        + 'Notes keep their tags and still appear everywhere else. '
+        + 'To show it again, remove it under Settings → Lynx → Advanced.',
+      action: 'Hide',
+      onConfirm: () => {
+        this.s.hiddenTags.push(node.key);
+        this.plugin.applySettings({ refreshTab: true });
       },
     }).open();
   }
@@ -1967,6 +2001,7 @@ class LynxView extends ItemView {
       s.tagIcons[next] ??= icon;
     }
     s.expandedTags = [...new Set(s.expandedTags.map((k) => remap(k) ?? k))];
+    s.hiddenTags = [...new Set(s.hiddenTags.map((k) => remap(k) ?? k))];
     const nextSel = s.selection?.type === 'tag' && remap(s.selection.key);
     if (nextSel) {
       s.selection = { type: 'tag', key: nextSel };
@@ -2440,6 +2475,7 @@ class LynxSettingTab extends PluginSettingTab {
     this.plugin = plugin;
     this.containerEl.addClass('lynx-settings');
     this.applyHidden = debounce(() => this.plugin.applySettings({ reindex: true }), 600, true);
+    this.applySoon = debounce(() => this.plugin.applySettings(), 600, true);
   }
 
   // Obsidian's declarative settings: renders grouped rows under each heading.
@@ -2476,28 +2512,30 @@ class LynxSettingTab extends PluginSettingTab {
           toggle('Properties', 'editorProps'),
         ],
       },
-      // Appears once a folder has been hidden (right-click a folder). Emptying the field
-      // keeps it on screen for now; it goes away the next time the tab is opened.
-      ...(this.plugin.settings.hiddenFolders.length ? [{
+      {
+        // Folders and tags get here from their right-click menus (Hide folder/tag…).
         type: 'group',
         heading: 'Advanced',
-        items: [{
-          name: 'Hidden folders',
-          desc: 'Also hidden from tags and search. Comma-separated.',
-          control: { type: 'text', key: 'hiddenFolders', placeholder: 'Example: attachments' },
-        }],
-      }] : []),
+        items: [
+          {
+            name: 'Hidden folders',
+            desc: 'Also hidden from tags and search. Comma-separated.',
+            control: { type: 'text', key: 'hiddenFolders', placeholder: 'Example: attachments' },
+          },
+          {
+            name: 'Hidden tags',
+            desc: 'Hidden from the sidebar, nested tags included. Comma-separated; * matches anything, '
+              + 'so project/* hides everything under project and *draft* any tag containing draft.',
+            control: { type: 'text', key: 'hiddenTags', placeholder: 'Example: todo, archive/old' },
+          },
+        ],
+      },
     ];
-  }
-
-  /** Re-read the definitions for the next visit, without redrawing under the user. */
-  hide() {
-    this.settingItems = this.getSettingDefinitions();
   }
 
   getControlValue(key) {
     const v = this.plugin.settings[key];
-    if (key === 'hiddenFolders') return v.join(', ');
+    if (key === 'hiddenFolders' || key === 'hiddenTags') return v.join(', ');
     return typeof v === 'number' ? String(v) : v; // dropdowns hold strings
   }
 
@@ -2507,6 +2545,12 @@ class LynxSettingTab extends PluginSettingTab {
       const paths = value.split(',').map((p) => normalizePath(p.trim()).replace(/^\/+|\/+$/g, '')).filter(Boolean);
       this.plugin.settings.hiddenFolders = [...new Set(paths)];
       this.applyHidden();
+      return;
+    }
+    if (key === 'hiddenTags') {
+      const keys = value.split(',').map((t) => t.trim().replace(/^#/, '').replace(/^\/+|\/+$/g, '').toLowerCase()).filter(Boolean);
+      this.plugin.settings.hiddenTags = [...new Set(keys)];
+      this.applySoon();
       return;
     }
     this.plugin.settings[key] = typeof DEFAULT_SETTINGS[key] === 'number' ? Number(value) : value;
@@ -2585,6 +2629,14 @@ module.exports = class LynxPlugin extends Plugin {
 
   isHidden(path) {
     return isHiddenPath(this.settings.hiddenFolders, path);
+  }
+
+  /** Whether a tag (by key) is hidden from the sidebar, or nested under one that is. */
+  isTagHidden(key) {
+    // Rebuilt only when the list changes (it's edited in place too, e.g. by Hide tag…).
+    const sig = this.settings.hiddenTags.join('\n');
+    if (this.hiddenTagsRe?.sig !== sig) this.hiddenTagsRe = { sig, re: hiddenTagsRegExp(this.settings.hiddenTags) };
+    return this.hiddenTagsRe.re?.test(key) ?? false;
   }
 
   /** Save, then redraw every Lynx view with the new settings. `reindex` rescans tags too. */
