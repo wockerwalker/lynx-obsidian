@@ -4,8 +4,15 @@
   display: flex;
   flex-direction: row;
   padding: 0;
-  overflow: hidden;
   height: 100%;
+}
+
+/* Never scroll sideways. Repeated classes outweigh Obsidian's sidebar rule
+   (.workspace-split.mod-*-split .view-content, overflow: auto), which let a
+   trackpad swipe scroll the stacked panes halfway; clip also stops focus from
+   scrolling them. */
+.lynx-view.lynx-view.lynx-view.view-content {
+  overflow: clip;
 }
 
 /* ---------- Left pane: folders + tags ---------- */
@@ -466,8 +473,16 @@
   display: none;
 }
 
+/* --lynx-progress is how far the note list has slid in: 0 shows folders/tags,
+   1 the list. Swipes set it inline as they go (see dragPanes). */
 .lynx-view.is-single-pane {
   position: relative;
+  --lynx-progress: 0;
+  --lynx-nav-shift: 30%; /* how far folders/tags drift left behind the list */
+}
+
+.lynx-view.is-single-pane.shows-list {
+  --lynx-progress: 1;
 }
 
 .is-single-pane .lynx-nav,
@@ -484,23 +499,16 @@
   transition: none;
 }
 
+/* Note list waits off to the right; the nav pane drifts left behind it (iOS-style) */
 .is-single-pane .lynx-nav {
   border-right: none;
   padding: 8px 10px 24px;
+  transform: translateX(calc(-1 * var(--lynx-progress) * var(--lynx-nav-shift)));
 }
 
-/* Note list waits off to the right; the nav pane drifts left behind it (iOS-style) */
 .is-single-pane .lynx-list {
-  transform: translateX(100%);
+  transform: translateX(calc((1 - var(--lynx-progress)) * 100%));
   box-shadow: -1px 0 0 var(--divider-color), -12px 0 28px rgba(0, 0, 0, 0.08);
-}
-
-.is-single-pane.shows-list .lynx-nav {
-  transform: translateX(-30%);
-}
-
-.is-single-pane.shows-list .lynx-list {
-  transform: translateX(0);
 }
 
 .is-single-pane .lynx-divider {
@@ -540,6 +548,18 @@
 .is-phone .lynx-list-title {
   font-size: var(--font-ui-medium);
   color: var(--text-normal);
+}
+
+/* Translucent window (e.g. the Cupertino theme): let the sidebar's see-through
+   background show through, as it does for the file explorer. See-through panes
+   can't cover each other, so when stacked they slide side by side instead. */
+.is-translucent:not(.is-fullscreen) .mod-sidedock .lynx-nav,
+.is-translucent:not(.is-fullscreen) .mod-sidedock .lynx-list {
+  background: transparent;
+}
+
+.is-translucent:not(.is-fullscreen) .mod-sidedock .lynx-view {
+  --lynx-nav-shift: 100%;
 }
 
 /* Mobile sidebar: both panes take the drawer's own background */

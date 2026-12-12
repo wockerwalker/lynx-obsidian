@@ -8,7 +8,7 @@ A lean two-pane navigator for Obsidian, inspired by the best of Bear Notes, Appl
 - **If you love Apple Notes:** a familiar list with titles, previews and thumbnails, grouped by date if you like.
 - **If you love Craft:** a calm, uncluttered page, with tags and links in one quiet line above the title.
 
-Lynx opens in the left sidebar. When the sidebar is too narrow for two panes, it shows one at a time, and on touch screens you can swipe right to go back.
+Lynx opens in the left sidebar. When the sidebar is too narrow for two panes, it shows one at a time. Swipe right to go back on a touch screen, or swipe with two fingers on a trackpad to move either way.
 
 ## Lynx vs Notebook Navigator
 
@@ -56,7 +56,7 @@ Each note gets one quiet line showing its tags and a count of its links and back
 
 ### Light and dark
 
-Lynx follows your Obsidian theme and color scheme.
+Lynx follows your Obsidian theme and color scheme. With a translucent window (Settings → Appearance), Lynx lets the sidebar's see-through background show, as themes like Cupertino expect.
 
 ![Lynx in dark mode: folders and tags, the notes list with a selected note, and the editor](images/screenshot-dark.webp)
 

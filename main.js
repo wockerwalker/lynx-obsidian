@@ -23,6 +23,8 @@ const DEFAULT_TAG_ICON = 'tag';
 const DRAG_MIME = 'application/x-lynx-path';
 const MIN_LIST_WIDTH = 200;   // narrower than nav + this, and the panes stack (one at a time)
 const MIN_NAV_WIDTH = 100;
+const SWIPE_COMMIT = 0.3;    // share of the width a swipe must cover to switch panes
+const SWIPE_PAUSE = 120;     // ms without wheel events that ends a trackpad swipe
 const MAX_PREVIEWS = 2000;    // preview texts kept in memory (~1 KB each)
 const MAX_THUMBNAILS = 400;   // shrunken thumbnails kept in memory (~10 KB each)
 
@@ -1443,6 +1445,7 @@ class LynxView extends ItemView {
     this.headerTitle = heading.createDiv('lynx-list-title');
     this.registerDomEvent(heading, 'click', () => this.showPane('nav'));
     this.setupSwipeBack(list);
+    if (!Platform.isMobile) this.setupTrackpadSwipe(list); // phones and tablets keep their touch swipe
     const newBtn = header.createDiv({ cls: 'clickable-icon', attr: { 'aria-label': 'New note' } });
     setIcon(newBtn, 'square-pen');
     this.registerDomEvent(newBtn, 'click', () => this.createNote());
@@ -2360,6 +2363,9 @@ class LynxView extends ItemView {
     root.toggleClass('is-single-pane', single);
     root.toggleClass('shows-list', single && this.pane === 'list');
     this.navEl.style.width = single ? '' : `${this.s.navWidth}px`;
+    // Trackpad swipes only apply when stacked; elsewhere keep wheel scrolling passive.
+    if (single && this.onWheel) root.addEventListener('wheel', this.onWheel, { passive: false });
+    else if (this.onWheel) root.removeEventListener('wheel', this.onWheel);
     requestAnimationFrame(() => requestAnimationFrame(() => root.removeClass('is-swiping')));
     this.queueRender();
   }
@@ -2391,6 +2397,22 @@ class LynxView extends ItemView {
     if (!this.single) return;
     this.contentEl.toggleClass('shows-list', pane === 'list');
     if (pane === 'list') this.queueRender();
+  }
+
+  /**
+   * Move the stacked panes mid trackpad swipe. p is how far the note list has slid in:
+   * 0 shows folders/tags, 1 the list. The CSS turns it into both panes' positions.
+   */
+  dragPanes(p) {
+    this.contentEl.addClass('is-swiping');
+    this.contentEl.style.setProperty('--lynx-progress', String(p));
+  }
+
+  /** End a swipe: animate to `pane` if given, otherwise back to where it started. */
+  endPaneDrag(pane) {
+    this.contentEl.removeClass('is-swiping');
+    this.contentEl.style.removeProperty('--lynx-progress');
+    if (pane) this.showPane(pane);
   }
 
   /** Swipe right on the note list to go back; the panes follow the finger. */
@@ -2427,6 +2449,61 @@ class LynxView extends ItemView {
       if (swiped) this.showPane('nav');
     });
     this.registerDomEvent(list, 'touchcancel', reset);
+  }
+
+  /**
+   * Two-finger swipe on a trackpad (horizontal wheel events), with the panes
+   * following the fingers: right goes back to folders/tags, left goes forward to
+   * the note list. A swipe ends when the wheel events pause (after any momentum)
+   * and switches panes if it moved far enough. updateLayout attaches this.onWheel
+   * only while the panes are stacked.
+   */
+  setupTrackpadSwipe(list) {
+    let target = null; // per gesture: null undecided, false ignored, else the pane it heads to
+    let p0 = 0;        // progress (see dragPanes) when the swipe started
+    let p = 0;
+    let w = 1;
+    let last = -Infinity; // time of the previous wheel event
+    let prev = 0;         // its sideways distance
+    const end = () => {
+      if (target) this.endPaneDrag(Math.abs(p - p0) > SWIPE_COMMIT ? target : null);
+      target = null;
+    };
+    const endSoon = debounce(end, SWIPE_PAUSE, true);
+    this.register(() => {
+      endSoon.cancel();
+      this.contentEl.removeEventListener('wheel', this.onWheel);
+    });
+    this.onWheel = (e) => {
+      // A new gesture starts after a pause or, while the rest of an ignored one
+      // coasts on, when the sideways movement picks up again: momentum only slows.
+      const dx = Math.abs(e.deltaX);
+      if (e.timeStamp - last > SWIPE_PAUSE || (target === false && dx > prev + 2)) target = null;
+      last = e.timeStamp;
+      prev = dx;
+      if (target === null) {
+        // Decide once per gesture: a mostly sideways swipe toward the other pane.
+        target = false;
+        if (e.ctrlKey || Math.abs(e.deltaY) >= Math.abs(e.deltaX)) return;
+        if (e.deltaX < 0 && this.pane === 'list') target = 'nav';
+        else if (e.deltaX > 0 && this.pane === 'nav' && this.s.selection) target = 'list';
+        else return;
+        w = list.clientWidth || 1;
+        p = p0 = this.pane === 'list' ? 1 : 0;
+      }
+      if (!target) return;
+      e.preventDefault(); // no vertical scrolling while the panes move
+      p = Math.max(0, Math.min(1, p + e.deltaX / w));
+      if (p === 1 - p0) {
+        // Carried all the way: switch now and ignore the rest of the gesture.
+        endSoon.cancel();
+        this.endPaneDrag(target);
+        target = false;
+      } else {
+        this.dragPanes(p);
+        endSoon();
+      }
+    };
   }
 }
 
