@@ -661,6 +661,16 @@
   display: none;
 }
 
+/* With "Backlinks in document" on, Obsidian lays the editor out as a grid with
+   named rows (title, properties, text, backlinks) and auto-places everything
+   but the backlinks. The strip would take the first row and push the note's
+   text into the backlinks row, so the backlinks showed above the text. Ending
+   the strip at the title row gives it an extra row of its own above the grid,
+   leaving Obsidian's rows as they were. Outside a grid this does nothing. */
+.cm-sizer > .lynx-strip {
+  grid-row: span 1 / title;
+}
+
 .lynx-strip-tags {
   flex: 1;
   min-width: 0;
