@@ -756,3 +756,16 @@ body:not(.is-mobile) .lynx-strip {
 body:not(.is-phone) .lynx-settings .setting-item .setting-item-info {
   align-self: center;
 }
+
+/* Run to the bottom of the sidebar, under the vault bar, as Notebook Navigator
+   does. Themes such as Cupertino pad the bottom of sidebar views to clear a vault
+   bar that overlays them (.mod-sidedock ... > .view-content); Lynx drops that
+   padding and leaves the room at the end of each scrolling pane instead. */
+.workspace-split.mod-sidedock .workspace-leaf-content > .lynx-view.lynx-view.view-content {
+  padding-bottom: 0;
+}
+
+body:not(.is-mobile) .mod-sidedock.mod-left-split .lynx-nav,
+body:not(.is-mobile) .mod-sidedock.mod-left-split .lynx-list-scroll {
+  padding-bottom: 64px;
+}
