@@ -56,6 +56,7 @@ const DEFAULT_SETTINGS = {
   density: 'comfortable',
   sortOrder: 'modified-desc',
   groupBy: 'none',
+  statusProperty: '',    // property shown as a coloured dot before a note's tags ('' = none)
   // Editor
   editorTags: true,      // tags above the note title
   editorLinks: true,     // links count above the note title
@@ -239,6 +240,38 @@ function thumbnailFor(app, file) {
     }
   }
   return null;
+}
+
+// ======================================================================
+// Status
+// ======================================================================
+
+// Status values (lowercased) with a colour; any other value gets a grey dot.
+const STATUS_COLORS = {
+  green: ['done', 'complete', 'completed', 'finished'],
+  yellow: ['doing', 'ongoing', 'active', 'started', 'in progress', 'in-progress', 'wip'],
+  orange: ['sidelined', 'paused', 'on hold', 'on-hold', 'blocked', 'waiting'],
+  red: ['dnf', 'dropped', 'abandoned', 'cancelled', 'canceled'],
+};
+const STATUS_COLOR = new Map(Object.entries(STATUS_COLORS).flatMap(([color, values]) => values.map((v) => [v, color])));
+
+/** A note's value for the status property: the first item of a list, a link's target, or null. */
+function fileStatus(app, file, prop) {
+  const fm = prop && app.metadataCache.getFileCache(file)?.frontmatter;
+  if (!fm) return null;
+  const key = Object.keys(fm).find((k) => k.toLowerCase() === prop.toLowerCase());
+  let v = key === undefined ? null : fm[key];
+  if (Array.isArray(v)) v = v[0];
+  if (v == null || typeof v === 'object') return null;
+  return String(v).replace(/^\[\[|\]\]$/g, '').split('|')[0].trim() || null;
+}
+
+/** A coloured dot for a status value; its colour comes from the CSS (see .lynx-status). */
+function statusDot(parent, value) {
+  parent.createSpan({
+    cls: 'lynx-status',
+    attr: { 'aria-label': value, 'data-color': STATUS_COLOR.get(value.toLowerCase()) ?? 'none' },
+  });
 }
 
 // ======================================================================
@@ -1269,7 +1302,7 @@ class NoteStrips {
     const file = view.file;
     const data = this.collect(file);
     const { editorTags, editorLinks, tagIcons } = this.plugin.settings;
-    const sig = JSON.stringify([file.path, data.tags, data.inCount, data.outCount, tagIcons, editorTags, editorLinks]);
+    const sig = JSON.stringify([file.path, data.status, data.tags, data.inCount, data.outCount, tagIcons, editorTags, editorLinks]);
     if (sig === st.sig) return;
     st.sig = sig;
     for (const el of [st.source, st.preview]) this.fill(el, view, data);
@@ -1289,13 +1322,15 @@ class NoteStrips {
     // A note linked both ways is listed (and counted) once, under Linked Notes.
     const linked = new Set(out.map((l) => l.file?.path));
     const inPaths = incomingPaths(this.app.metadataCache.resolvedLinks, file.path).filter((p) => !linked.has(p));
-    return { tags, inPaths, out, inCount: inPaths.length, outCount: out.length };
+    const status = fileStatus(this.app, file, this.plugin.settings.statusProperty);
+    return { status, tags, inPaths, out, inCount: inPaths.length, outCount: out.length };
   }
 
-  fill(el, view, { tags, inCount, outCount }) {
+  fill(el, view, { status, tags, inCount, outCount }) {
     el.empty();
     const { editorTags, editorLinks } = this.plugin.settings;
     const left = el.createDiv('lynx-strip-tags'); // kept when empty: it pushes the links right
+    if (status) statusDot(left, status);
     if (editorTags) this.fillTags(left, view, tags);
     if (editorLinks && (inCount || outCount)) {
       const right = el.createDiv('lynx-strip-links');
@@ -2205,6 +2240,8 @@ class LynxView extends ItemView {
   }
 
   renderRowTags(file, el) {
+    const status = fileStatus(this.app, file, this.s.statusProperty);
+    if (status) statusDot(el, status);
     fileTags(this.app, file).forEach((t) => {
       const span = el.createSpan('lynx-row-tag');
       setIcon(span.createSpan('lynx-row-tag-icon'), this.s.tagIcons[t.toLowerCase()] || DEFAULT_TAG_ICON);
@@ -2440,6 +2477,7 @@ class LynxSettingTab extends PluginSettingTab {
     this.plugin = plugin;
     this.containerEl.addClass('lynx-settings');
     this.applyHidden = debounce(() => this.plugin.applySettings({ reindex: true }), 600, true);
+    this.applySoon = debounce(() => this.plugin.applySettings(), 600, true);
   }
 
   // Obsidian's declarative settings: renders grouped rows under each heading.
@@ -2465,6 +2503,12 @@ class LynxSettingTab extends PluginSettingTab {
           dropdown('Density', 'density', DENSITY_OPTIONS),
           dropdown('Sort by', 'sortOrder', SORT_OPTIONS),
           dropdown('Group by', 'groupBy', GROUP_OPTIONS),
+          {
+            name: 'Status property',
+            desc: 'Shows this property as a coloured dot before a note’s tags: green for done, '
+              + 'yellow for doing, orange for paused, red for dropped, grey for anything else.',
+            control: { type: 'text', key: 'statusProperty', placeholder: 'Example: status' },
+          },
         ],
       },
       {
@@ -2502,6 +2546,12 @@ class LynxSettingTab extends PluginSettingTab {
   }
 
   async setControlValue(key, value) {
+    if (key === 'statusProperty') {
+      // Typing fires this on every keystroke: redraw once typing pauses.
+      this.plugin.settings.statusProperty = value.trim();
+      this.applySoon();
+      return;
+    }
     if (key === 'hiddenFolders') {
       // Typing fires this on every keystroke: parse now, rescan once typing pauses.
       const paths = value.split(',').map((p) => normalizePath(p.trim()).replace(/^\/+|\/+$/g, '')).filter(Boolean);
