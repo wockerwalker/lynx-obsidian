@@ -325,6 +325,16 @@
   border-radius: 50%;
   background: var(--text-faint);
   box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.2);
+  position: relative;
+  cursor: var(--cursor);
+  pointer-events: auto; /* clickable inside rows, whose contents otherwise ignore the mouse */
+}
+
+/* A larger, invisible click target around the dot */
+.lynx-status::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
 }
 
 .lynx-status[data-color="green"] { background: var(--color-green); }

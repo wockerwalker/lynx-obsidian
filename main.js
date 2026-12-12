@@ -269,12 +269,42 @@ function fileStatus(app, file, prop) {
   return String(v).replace(/^\[\[|\]\]$/g, '').split('|')[0].trim() || null;
 }
 
-/** A coloured dot for a status value; its colour comes from the CSS (see .lynx-status). */
-function statusDot(parent, value) {
-  parent.createSpan({
+/**
+ * A coloured dot for a note's status (colour from the CSS, see .lynx-status).
+ * Clicking it offers every status in use, to change the note's.
+ */
+function statusDot(parent, app, file, prop, value) {
+  const dot = parent.createSpan({
     cls: 'lynx-status',
     attr: { 'aria-label': value, 'data-color': STATUS_COLOR.get(value.toLowerCase()) ?? 'none' },
   });
+  dot.addEventListener('click', (e) => {
+    e.stopPropagation(); // not a click on the row or line around it
+    statusMenu(app, file, prop, value).showAtMouseEvent(e);
+  });
+}
+
+/** Every value in use for the status property, in the order status groups use. */
+function statusValues(app, prop) {
+  const seen = new Map();
+  for (const f of app.vault.getMarkdownFiles()) {
+    const v = fileStatus(app, f, prop);
+    if (v && !seen.has(v.toLowerCase())) seen.set(v.toLowerCase(), v);
+  }
+  const rank = (v) => STATUS_RANK[STATUS_COLOR.get(v.toLowerCase()) ?? 'none'];
+  return [...seen.values()].sort((a, b) => rank(a) - rank(b) || collator.compare(a, b));
+}
+
+function statusMenu(app, file, prop, current) {
+  const menu = new Menu();
+  for (const v of statusValues(app, prop)) {
+    menu.addItem((i) => i.setTitle(v).setChecked(v.toLowerCase() === current.toLowerCase()).onClick(() => {
+      app.fileManager.processFrontMatter(file, (fm) => {
+        fm[Object.keys(fm).find((k) => k.toLowerCase() === prop.toLowerCase()) ?? prop] = v;
+      }).catch((err) => reportError('Couldn’t change the status', err));
+    }));
+  }
+  return menu;
 }
 
 // ======================================================================
@@ -1356,7 +1386,7 @@ class NoteStrips {
     el.empty();
     const { editorTags, editorLinks } = this.plugin.settings;
     const left = el.createDiv('lynx-strip-tags'); // kept when empty: it pushes the links right
-    if (status) statusDot(left, status);
+    if (status) statusDot(left, this.app, view.file, this.plugin.settings.statusProperty, status);
     if (editorTags) this.fillTags(left, view, tags);
     if (editorLinks && (inCount || outCount)) {
       const right = el.createDiv('lynx-strip-links');
@@ -2317,7 +2347,7 @@ class LynxView extends ItemView {
 
   renderRowTags(file, el) {
     const status = fileStatus(this.app, file, this.s.statusProperty);
-    if (status) statusDot(el, status);
+    if (status) statusDot(el, this.app, file, this.s.statusProperty, status);
     fileTags(this.app, file).forEach((t) => {
       const span = el.createSpan('lynx-row-tag');
       setIcon(span.createSpan('lynx-row-tag-icon'), this.s.tagIcons[t.toLowerCase()] || DEFAULT_TAG_ICON);
