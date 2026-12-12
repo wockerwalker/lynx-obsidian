@@ -257,12 +257,16 @@ const STATUS_COLORS = {
 const STATUS_COLOR = new Map(Object.entries(STATUS_COLORS).flatMap(([color, values]) => values.map((v) => [v, color])));
 // Grouped by status: no status first, then in progress, not started (or unknown), paused, done, dropped.
 const STATUS_RANK = { yellow: 0, none: 1, orange: 2, green: 3, red: 4 };
+const statusColor = (value) => STATUS_COLOR.get(value.toLowerCase()) ?? 'none';
+
+/** The frontmatter key for a property, matched ignoring case. */
+const propKey = (fm, prop) => Object.keys(fm).find((k) => k.toLowerCase() === prop.toLowerCase());
 
 /** A note's value for the status property: the first item of a list, a link's target, or null. */
 function fileStatus(app, file, prop) {
   const fm = prop && app.metadataCache.getFileCache(file)?.frontmatter;
   if (!fm) return null;
-  const key = Object.keys(fm).find((k) => k.toLowerCase() === prop.toLowerCase());
+  const key = propKey(fm, prop);
   let v = key === undefined ? null : fm[key];
   if (Array.isArray(v)) v = v[0];
   if (v == null || typeof v === 'object') return null;
@@ -276,7 +280,7 @@ function fileStatus(app, file, prop) {
 function statusDot(parent, app, file, prop, value) {
   const dot = parent.createSpan({
     cls: 'lynx-status',
-    attr: { 'aria-label': value, 'data-color': STATUS_COLOR.get(value.toLowerCase()) ?? 'none' },
+    attr: { 'aria-label': value, 'data-color': statusColor(value) },
   });
   dot.addEventListener('click', (e) => {
     e.stopPropagation(); // not a click on the row or line around it
@@ -289,9 +293,10 @@ function statusValues(app, prop) {
   const seen = new Map();
   for (const f of app.vault.getMarkdownFiles()) {
     const v = fileStatus(app, f, prop);
-    if (v && !seen.has(v.toLowerCase())) seen.set(v.toLowerCase(), v);
+    const k = v?.toLowerCase();
+    if (v && !seen.has(k)) seen.set(k, v);
   }
-  const rank = (v) => STATUS_RANK[STATUS_COLOR.get(v.toLowerCase()) ?? 'none'];
+  const rank = (v) => STATUS_RANK[statusColor(v)];
   return [...seen.values()].sort((a, b) => rank(a) - rank(b) || collator.compare(a, b));
 }
 
@@ -300,7 +305,7 @@ function statusMenu(app, file, prop, current) {
   for (const v of statusValues(app, prop)) {
     menu.addItem((i) => i.setTitle(v).setChecked(v.toLowerCase() === current.toLowerCase()).onClick(() => {
       app.fileManager.processFrontMatter(file, (fm) => {
-        fm[Object.keys(fm).find((k) => k.toLowerCase() === prop.toLowerCase()) ?? prop] = v;
+        fm[propKey(fm, prop) ?? prop] = v;
       }).catch((err) => reportError('Couldn’t change the status', err));
     }));
   }
@@ -619,7 +624,7 @@ function buildEntries(files, groupBy, sortOrder, statusOf) {
       // Notes without a status come first, under "No status".
       const status = statusOf(file);
       const key = status?.toLowerCase() ?? '';
-      const rank = status ? STATUS_RANK[STATUS_COLOR.get(key) ?? 'none'] : -1;
+      const rank = status ? STATUS_RANK[statusColor(status)] : -1;
       g = { key: `status:${key}`, label: status ?? 'No status', rank: [rank, key] };
     } else {
       const p = file.parent?.path ?? '/';
@@ -1304,11 +1309,13 @@ class NoteStrips {
     const quiet = keys.map((k) => `[data-property-key="${CSS.escape(k)}" i]`).join(', ');
     const scope = '.workspace-leaf-content[data-type="markdown"]';
     const shown = `.metadata-property:not(${quiet}), .metadata-property:focus-within`;
-    this.propsStyle ??= document.head.createEl('style');
-    this.propsStyle.textContent = quiet ? [
+    const css = quiet ? [
       `${scope} .metadata-property:is(${quiet}):not(:focus-within) { display: none; }`,
       `${scope} .metadata-container.metadata-container:not(:has(${shown})) { display: none; }`,
     ].join('\n') : '';
+    // Runs on every refresh: rewriting unchanged CSS would still restyle the whole window.
+    this.propsStyle ??= document.head.createEl('style');
+    if (this.propsStyle.textContent !== css) this.propsStyle.textContent = css;
   }
 
   refreshAll() {
