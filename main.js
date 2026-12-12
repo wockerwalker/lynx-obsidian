@@ -1265,7 +1265,20 @@ class NoteStrips {
   }
 
   syncBody() {
-    document.body.toggleClass('lynx-hide-props', !this.plugin.settings.editorProps);
+    const s = this.plugin.settings;
+    document.body.toggleClass('lynx-hide-props', !s.editorProps);
+    // With properties shown, leave out the ones the quiet line already shows, and the
+    // whole block when nothing else is left (until a property is added: its new row shows it).
+    // A row being edited stays, so adding one of these properties can still set its value.
+    const keys = [s.editorTags && 'tags', this.enabled && s.statusProperty].filter(Boolean);
+    const quiet = keys.map((k) => `[data-property-key="${CSS.escape(k)}" i]`).join(', ');
+    const scope = '.workspace-leaf-content[data-type="markdown"]';
+    const shown = `.metadata-property:not(${quiet}), .metadata-property:focus-within`;
+    this.propsStyle ??= document.head.createEl('style');
+    this.propsStyle.textContent = quiet ? [
+      `${scope} .metadata-property:is(${quiet}):not(:focus-within) { display: none; }`,
+      `${scope} .metadata-container.metadata-container:not(:has(${shown})) { display: none; }`,
+    ].join('\n') : '';
   }
 
   refreshAll() {
@@ -1294,6 +1307,7 @@ class NoteStrips {
 
   detachAll() {
     document.body.removeClass('lynx-hide-props');
+    this.propsStyle?.remove();
     for (const view of this.markdownViews()) this.detach(view);
   }
 
