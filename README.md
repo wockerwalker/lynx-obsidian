@@ -23,6 +23,7 @@ Wondering how this differs from Notebook Navigator? Lynx sets itself apart in 3 
 ### Folders and tags
 
 - Folders sit above tags, and nested tags form a tree.
+- Pin files as shortcuts at the top of the sidebar: right-click a file, then drag shortcuts to reorder them.
 - Give any tag its own icon.
 - Rename or delete a tag across every note that uses it.
 - Create a new note directly in a folder or with a tag.
@@ -69,6 +70,7 @@ Lynx follows your Obsidian theme and color scheme.
 | Open | Show the Lynx view |
 | Search notes | Search by title or text |
 | Reveal active file | Show the current file in its folder |
+| Add or remove current file from shortcuts | Pin the current file at the top of the sidebar, or unpin it |
 
 No hotkeys are set by default. You can add your own under **Settings → Hotkeys**.
 
