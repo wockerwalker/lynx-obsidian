@@ -62,6 +62,8 @@ const DEFAULT_SETTINGS = {
   editorProps: false,    // show the properties block (hidden by default)
   // State
   navWidth: 180,
+  shortcuts: [],         // file paths pinned at the top of the left pane, in order
+  shortcutsCollapsed: false,
   tagIcons: {},          // lowercased tag path (no '#') -> icon id
   expandedFolders: [],
   expandedTags: [],
@@ -1486,7 +1488,7 @@ class LynxView extends ItemView {
       this.scheduleRefresh();
     };
     this.registerEvent(vault.on('create', (f) => touch(f)));
-    this.registerEvent(vault.on('delete', (f) => touch(f)));
+    this.registerEvent(vault.on('delete', (f) => { this.onDelete(f); touch(f); }));
     this.registerEvent(vault.on('rename', (f, oldPath) => { this.onRename(f, oldPath); touch(f, oldPath); }));
     this.registerEvent(metadataCache.on('changed', (f) => touch(f)));
     // Once Obsidian finishes indexing at startup, rescan so every note's tags are in.
@@ -1500,14 +1502,26 @@ class LynxView extends ItemView {
     this.registerEvent(workspace.on('file-open', (f) => this.setActive(f ? f.path : null, true)));
   }
 
-  /** Keep the selection and expanded folders pointing at renamed folders. */
+  /** Keep the selection, expanded folders and shortcuts pointing at renamed files and folders. */
   onRename(file, oldPath) {
     const moved = (p) => (p === oldPath || p.startsWith(`${oldPath}/`) ? file.path + p.slice(oldPath.length) : p);
     const sel = this.s.selection;
     if (sel?.type === 'folder') sel.path = moved(sel.path);
+    if (this.s.shortcuts.some((p) => moved(p) !== p)) {
+      this.s.shortcuts = this.s.shortcuts.map(moved);
+      this.plugin.saveSoon();
+    }
     this.s.expandedFolders = this.s.expandedFolders.map(moved);
     this.s.hiddenFolders = this.s.hiddenFolders.map(moved);
     if (this.s.hiddenFolders.length) this.plugin.settingTab.update();
+  }
+
+  /** Drop shortcuts to a deleted file, or to files in a deleted folder. */
+  onDelete(file) {
+    const gone = (p) => isHiddenPath([file.path], p); // the file, or anything under the folder
+    if (!this.s.shortcuts.some(gone)) return;
+    this.s.shortcuts = this.s.shortcuts.filter((p) => !gone(p));
+    this.plugin.saveSoon();
   }
 
   // ---------------- data ----------------
@@ -1652,6 +1666,8 @@ class LynxView extends ItemView {
 
     // Sections, top to bottom, with a gap between each.
     const sections = [];
+    const shortcuts = this.filesAt(s.shortcuts);
+    if (shortcuts.length) sections.push(() => this.renderShortcuts(shortcuts));
     if (s.showSearch) {
       sections.push(() => this.navItem(el, {
         depth: 0, label: 'Search', icon: 'search', hasChildren: false,
@@ -1713,6 +1729,63 @@ class LynxView extends ItemView {
     if (o.hasChildren) item.addEventListener('dblclick', () => o.onToggle());
     if (o.onMenu) item.addEventListener('contextmenu', (e) => { e.preventDefault(); o.onMenu(e); });
     return item;
+  }
+
+  /** Pinned files under a "Shortcuts" parent: click to open, drag to reorder. */
+  renderShortcuts(files) {
+    const { s } = this;
+    const toggle = () => { s.shortcutsCollapsed = !s.shortcutsCollapsed; this.plugin.saveSoon(); this.renderNav(); };
+    this.navItem(this.navEl, {
+      depth: 0, label: 'Shortcuts', icon: 'star', hasChildren: true, expanded: !s.shortcutsCollapsed,
+      onToggle: toggle, onSelect: toggle,
+    });
+    if (s.shortcutsCollapsed) return;
+    for (const file of files) {
+      const item = this.navItem(this.navEl, {
+        depth: 1, label: file.basename, icon: KIND_ICONS[fileKind(file.extension)] ?? 'file', hasChildren: false,
+        onSelect: () => this.openFile(file),
+        onMenu: (e) => this.showFileMenu(e, file, (menu) => this.addShortcutItem(menu, file)),
+      });
+      item.addEventListener('auxclick', (e) => { if (e.button === 1) this.openFile(file, 'tab'); });
+      if (Platform.isPhone) continue;
+      // Drag onto another shortcut to take its place.
+      item.draggable = true;
+      item.addEventListener('dragstart', (e) => {
+        this.draggedShortcut = file.path;
+        e.dataTransfer.setData('text/plain', this.app.fileManager.generateMarkdownLink(file, ''));
+        e.dataTransfer.effectAllowed = 'move';
+      });
+      item.addEventListener('dragend', () => { this.draggedShortcut = null; });
+      item.addEventListener('dragover', (e) => {
+        if (!this.draggedShortcut || this.draggedShortcut === file.path) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        item.addClass('is-drop-target');
+      });
+      item.addEventListener('dragleave', () => item.removeClass('is-drop-target'));
+      item.addEventListener('drop', (e) => {
+        item.removeClass('is-drop-target');
+        const from = this.draggedShortcut;
+        if (!from || from === file.path) return;
+        e.preventDefault();
+        const to = s.shortcuts.indexOf(file.path);
+        const list = s.shortcuts.filter((p) => p !== from);
+        list.splice(to, 0, from);
+        s.shortcuts = list;
+        this.plugin.saveSoon();
+        this.renderNav();
+      });
+    }
+  }
+
+  addShortcutItem(menu, file) {
+    const s = this.s;
+    const pinned = s.shortcuts.includes(file.path);
+    addMenuItem(menu, pinned ? 'Remove from shortcuts' : 'Add to shortcuts', pinned ? 'star-off' : 'star', () => {
+      s.shortcuts = pinned ? s.shortcuts.filter((p) => p !== file.path) : [...s.shortcuts, file.path];
+      this.plugin.saveSoon();
+      this.renderNav();
+    });
   }
 
   toggleExpanded(key, id) {
@@ -2140,7 +2213,7 @@ class LynxView extends ItemView {
       if (this.picked.size > 1 && this.picked.has(file.path)) this.filesMenu(e, this.pickedFiles());
       else {
         this.clearPicked();
-        this.showFileMenu(e, file, null, (menu) => menu.addItem((i) => i.setTitle('Delete').setIcon('trash-2')
+        this.showFileMenu(e, file, (menu) => this.addShortcutItem(menu, file), (menu) => menu.addItem((i) => i.setTitle('Delete').setIcon('trash-2')
           .setWarning(true).onClick(() => this.confirmDelete([file]))));
       }
     });
