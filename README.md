@@ -56,7 +56,7 @@ Each note gets one quiet line showing its tags and a count of its links and back
 
 ### Light and dark
 
-Lynx follows your Obsidian theme and color scheme.
+Lynx follows your Obsidian theme and color scheme. With a translucent window (Settings → Appearance), Lynx lets the sidebar's see-through background show, as themes like Cupertino expect.
 
 ![Lynx in dark mode: folders and tags, the notes list with a selected note, and the editor](images/screenshot-dark.webp)
 
