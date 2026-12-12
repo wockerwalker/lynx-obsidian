@@ -8,7 +8,7 @@ A lean two-pane navigator for Obsidian, inspired by the best of Bear Notes, Appl
 - **If you love Apple Notes:** a familiar list with titles, previews and thumbnails, grouped by date if you like.
 - **If you love Craft:** a calm, uncluttered page, with tags and links in one quiet line above the title.
 
-Lynx opens in the left sidebar. When the sidebar is too narrow for two panes, it shows one at a time, and on touch screens you can swipe right to go back.
+Lynx opens in the left sidebar. When the sidebar is too narrow for two panes, it shows one at a time. Swipe right to go back on a touch screen, or swipe with two fingers on a trackpad to move either way.
 
 ## Lynx vs Notebook Navigator
 
