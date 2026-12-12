@@ -21,6 +21,7 @@ const VIEW_ICON = 'cat';
 const FOLDER_ICON = 'folder';
 const DEFAULT_TAG_ICON = 'tag';
 const DRAG_MIME = 'application/x-lynx-path';
+const TAG_DRAG_MIME = 'application/x-lynx-tag';
 const MIN_LIST_WIDTH = 200;   // narrower than nav + this, and the panes stack (one at a time)
 const MIN_NAV_WIDTH = 100;
 const MAX_PREVIEWS = 2000;    // preview texts kept in memory (~1 KB each)
@@ -1647,6 +1648,7 @@ class LynxView extends ItemView {
         onMenu: (e) => this.tagMenu(e, node),
       });
       this.makeDropTarget(item, 'copy', (files) => this.addTag(files, node.path));
+      this.makeTagNestable(item, node);
       if (expanded) kids.forEach((k) => renderTag(k, depth + 1));
     };
 
@@ -1999,6 +2001,50 @@ class LynxView extends ItemView {
       const files = this.filesAt(Array.isArray(paths) ? paths : [paths]);
       if (files.length) handler(files);
     });
+  }
+
+  /** Tags drag onto other tags to nest there (desktop and tablet), renaming them in every note. */
+  makeTagNestable(item, node) {
+    item.draggable = !Platform.isPhone;
+    item.addEventListener('dragstart', (e) => {
+      this.draggedTag = node; // dataTransfer can't be read during dragover
+      e.dataTransfer.setData(TAG_DRAG_MIME, node.key);
+      e.dataTransfer.effectAllowed = 'move';
+    });
+    item.addEventListener('dragend', () => { this.draggedTag = null; });
+    // A tag drag (draggedTag can outlive one whose row was re-rendered away),
+    // and not onto itself, inside itself, or where it already is.
+    const accepts = (e) => {
+      const tag = this.draggedTag;
+      return tag && e.dataTransfer?.types.includes(TAG_DRAG_MIME) && node.key !== tag.key && !node.key.startsWith(`${tag.key}/`)
+        && `${node.key}/${tag.name.toLowerCase()}` !== tag.key;
+    };
+    item.addEventListener('dragover', (e) => {
+      if (!accepts(e)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      item.addClass('is-drop-target');
+    });
+    item.addEventListener('drop', (e) => {
+      if (!accepts(e)) return;
+      e.preventDefault();
+      this.confirmNestTag(this.draggedTag, node);
+    });
+  }
+
+  confirmNestTag(tag, parent) {
+    const newPath = `${parent.path}/${tag.name}`;
+    const merge = this.index.tagMap.has(newPath.toLowerCase());
+    new ConfirmModal(this.app, {
+      title: `Move #${tag.path} into #${parent.path}?`,
+      text: `Lynx will rename it to #${newPath} in every note that uses it, nested tags included.`
+        + (merge ? ` #${newPath} already exists, so the two will be merged.` : ''),
+      action: 'Move',
+      onConfirm: () => {
+        if (!this.s.expandedTags.includes(parent.key)) this.s.expandedTags.push(parent.key);
+        this.renameTag(tag, newPath);
+      },
+    }).open();
   }
 
   // ---------------- note list ----------------
