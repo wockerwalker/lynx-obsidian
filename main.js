@@ -56,6 +56,7 @@ const DEFAULT_SETTINGS = {
   density: 'comfortable',
   sortOrder: 'modified-desc',
   groupBy: 'none',
+  groupByFor: {},        // a folder's or tag's own Group by (see optionKey) -> GROUP_OPTIONS key
   statusProperty: '',    // property shown as a coloured dot before a note's tags ('' = none)
   // Editor
   editorTags: true,      // tags above the note title
@@ -1553,6 +1554,7 @@ class LynxView extends ItemView {
     if (sel?.type === 'folder') sel.path = moved(sel.path);
     this.s.expandedFolders = this.s.expandedFolders.map(moved);
     this.s.hiddenFolders = this.s.hiddenFolders.map(moved);
+    this.remapGroupByFor('folder:', moved);
     if (this.s.hiddenFolders.length) this.plugin.settingTab.update();
   }
 
@@ -1718,6 +1720,7 @@ class LynxView extends ItemView {
           onSelect: () => this.select({ type: 'all' }),
           onMenu: (e) => this.showFileMenu(e, root, (menu) => {
             addMenuItem(menu, 'New note', 'square-pen', () => this.createNote(root));
+            this.addGroupByMenu(menu, { type: 'all' });
           }),
         });
         this.makeDropTarget(item, 'move', (files) => this.moveFiles(files, root));
@@ -1799,14 +1802,59 @@ class LynxView extends ItemView {
   folderMenu(e, folder) {
     this.showFileMenu(e, folder, (menu) => {
       addMenuItem(menu, 'New note', 'square-pen', () => this.createNote(folder));
+      this.addGroupByMenu(menu, { type: 'folder', path: folder.path });
       addMenuItem(menu, 'Rename…', 'pencil', () => this.promptRenameFolder(folder));
       addMenuItem(menu, 'Hide folder…', 'eye-off', () => this.confirmHideFolder(folder));
+    });
+  }
+
+  /** Key for a folder's or tag's own list options: 'all', 'folder:<path>' or 'tag:<key>'. */
+  optionKey(sel) {
+    if (sel?.type === 'all') return 'all';
+    if (sel?.type === 'folder') return `folder:${sel.path}`;
+    if (sel?.type === 'tag') return `tag:${sel.key}`;
+    return null;
+  }
+
+  /** The folder's or tag's own Group by, else the default from the settings. */
+  groupByFor(sel) {
+    const own = this.s.groupByFor[this.optionKey(sel)];
+    return own in GROUP_OPTIONS ? own : this.s.groupBy;
+  }
+
+  /** Follow moved folders or renamed tags: `map` takes the path or key after `prefix`, null forgets it. */
+  remapGroupByFor(prefix, map) {
+    this.s.groupByFor = Object.fromEntries(Object.entries(this.s.groupByFor).flatMap(([k, v]) => {
+      if (!k.startsWith(prefix)) return [[k, v]];
+      const next = map(k.slice(prefix.length));
+      return next === null ? [] : [[prefix + next, v]];
+    }));
+  }
+
+  /** A "Group by" submenu for one folder or tag: the default from the settings, or its own choice. */
+  addGroupByMenu(menu, sel) {
+    const key = this.optionKey(sel);
+    const own = this.s.groupByFor[key];
+    const pick = (value) => {
+      if (value) this.s.groupByFor[key] = value;
+      else delete this.s.groupByFor[key];
+      this.plugin.applySettings();
+    };
+    menu.addItem((item) => {
+      const sub = item.setTitle('Group by').setIcon('list-tree').setSubmenu();
+      sub.addItem((i) => i.setTitle(`Default (${GROUP_OPTIONS[this.s.groupBy]})`)
+        .setChecked(!(own in GROUP_OPTIONS)).onClick(() => pick(null)));
+      sub.addSeparator();
+      for (const [value, label] of Object.entries(GROUP_OPTIONS)) {
+        sub.addItem((i) => i.setTitle(label).setChecked(own === value).onClick(() => pick(value)));
+      }
     });
   }
 
   tagMenu(e, node) {
     const menu = new Menu();
     addMenuItem(menu, 'New note', 'square-pen', () => this.createNote(null, node.path));
+    this.addGroupByMenu(menu, { type: 'tag', key: node.key });
     addMenuItem(menu, 'Rename…', 'pencil', () => this.promptRenameTag(node));
     addMenuItem(menu, 'Icon…', 'image', () => new IconPicker(this.app, this.s.tagIcons[node.key], (id) => {
       if (id) this.s.tagIcons[node.key] = id;
@@ -1936,6 +1984,7 @@ class LynxView extends ItemView {
 
     // Forget icons and expanded state for the deleted tags; move off the selection.
     const s = this.s;
+    this.remapGroupByFor('tag:', (t) => (isTagOrChild(t, key) ? null : t));
     for (const k of Object.keys(s.tagIcons)) if (isTagOrChild(k, key)) delete s.tagIcons[k];
     s.expandedTags = s.expandedTags.filter((k) => !isTagOrChild(k, key));
     if (s.selection?.type === 'tag' && isTagOrChild(s.selection.key, key)) s.selection = null;
@@ -2020,6 +2069,7 @@ class LynxView extends ItemView {
       this.pendingTagKey = nextSel;
       window.setTimeout(() => { if (this.pendingTagKey === nextSel) this.pendingTagKey = null; }, 5000);
     }
+    this.remapGroupByFor('tag:', (t) => remap(t) ?? t);
     await this.plugin.applySettings();
 
     new Notice(`Renamed #${oldPath} → #${newPath} in ${summary}.`);
@@ -2068,7 +2118,7 @@ class LynxView extends ItemView {
     this.items = this.computeItems();
     this.paths = this.items.map((f) => f.path);
     const statusOf = (f) => fileStatus(this.app, f, this.s.statusProperty);
-    this.entries = buildEntries(this.items, this.s.groupBy, this.s.sortOrder, statusOf);
+    this.entries = buildEntries(this.items, this.groupByFor(this.s.selection), this.s.sortOrder, statusOf);
     this.offsets = [];
     let y = 0;
     for (const e of this.entries) {
@@ -2514,7 +2564,7 @@ class LynxSettingTab extends PluginSettingTab {
         items: [
           dropdown('Density', 'density', DENSITY_OPTIONS),
           dropdown('Sort by', 'sortOrder', SORT_OPTIONS),
-          dropdown('Group by', 'groupBy', GROUP_OPTIONS),
+          { ...dropdown('Group by', 'groupBy', GROUP_OPTIONS), desc: 'Right-click a folder or tag to group it differently.' },
           {
             name: 'Status property',
             desc: 'Shows this property as a coloured dot before a note’s tags: green for done, '
