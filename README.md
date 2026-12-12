@@ -78,7 +78,7 @@ No hotkeys are set by default. You can add your own under **Settings → Hotkeys
 - **Navigation:** show or hide Search, Folders and Tags.
 - **Notes list:** density, sort order and grouping.
 - **Editor:** show or hide tags, links and properties.
-- **Advanced:** hidden folders and tags.
+- **Advanced:** hidden folders and tags. Hidden tags take `*` as a wildcard, as in `project/*`.
 
 ## What Lynx changes in your notes
 

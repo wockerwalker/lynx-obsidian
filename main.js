@@ -322,6 +322,17 @@ function isTagOrChild(tag, key) {
 }
 
 /**
+ * One pattern for the hidden-tags list: a key matches a listed tag or anything
+ * nested under one, and * in a listed tag matches any characters (/ included).
+ * Null when nothing is hidden.
+ */
+function hiddenTagsRegExp(hidden) {
+  if (!hidden.length) return null;
+  const glob = (h) => h.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*');
+  return new RegExp(`^(?:${hidden.map(glob).join('|')})(?:/.*)?$`);
+}
+
+/**
  * Where `tag` goes when tag `key` (and everything nested under it) becomes `newPath`:
  * the new path, '' when `newPath` is '' (deleting), or null if `tag` isn't affected.
  */
@@ -2513,7 +2524,8 @@ class LynxSettingTab extends PluginSettingTab {
           },
           {
             name: 'Hidden tags',
-            desc: 'Hidden from the sidebar, nested tags included. Comma-separated.',
+            desc: 'Hidden from the sidebar, nested tags included. Comma-separated; * matches anything, '
+              + 'so project/* hides everything under project and *draft* any tag containing draft.',
             control: { type: 'text', key: 'hiddenTags', placeholder: 'Example: todo, archive/old' },
           },
         ],
@@ -2621,7 +2633,10 @@ module.exports = class LynxPlugin extends Plugin {
 
   /** Whether a tag (by key) is hidden from the sidebar, or nested under one that is. */
   isTagHidden(key) {
-    return this.settings.hiddenTags.some((h) => isTagOrChild(key, h));
+    // Rebuilt only when the list changes (it's edited in place too, e.g. by Hide tag…).
+    const sig = this.settings.hiddenTags.join('\n');
+    if (this.hiddenTagsRe?.sig !== sig) this.hiddenTagsRe = { sig, re: hiddenTagsRegExp(this.settings.hiddenTags) };
+    return this.hiddenTagsRe.re?.test(key) ?? false;
   }
 
   /** Save, then redraw every Lynx view with the new settings. `reindex` rescans tags too. */
