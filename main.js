@@ -2010,6 +2010,8 @@ class LynxView extends ItemView {
       this.draggedTag = node; // dataTransfer can't be read during dragover
       e.dataTransfer.setData(TAG_DRAG_MIME, node.key);
       e.dataTransfer.effectAllowed = 'move';
+      // A solid badge: the row itself, with its see-through background, drags as a faint ghost.
+      this.setDragBadge(e, `#${node.path}`);
     });
     item.addEventListener('dragend', () => { this.draggedTag = null; });
     // A tag drag (draggedTag can outlive one whose row was re-rendered away),
