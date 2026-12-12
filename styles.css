@@ -631,6 +631,7 @@
   border-radius: var(--radius-m);
   background: var(--interactive-accent);
   color: var(--text-on-accent);
+  opacity: 0.5;
   font-size: var(--font-ui-small);
   font-weight: 600;
   white-space: nowrap;
