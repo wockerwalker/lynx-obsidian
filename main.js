@@ -1445,7 +1445,7 @@ class LynxView extends ItemView {
     this.headerTitle = heading.createDiv('lynx-list-title');
     this.registerDomEvent(heading, 'click', () => this.showPane('nav'));
     this.setupSwipeBack(list);
-    this.setupTrackpadSwipe(list);
+    if (!Platform.isMobile) this.setupTrackpadSwipe(list); // phones and tablets keep their touch swipe
     const newBtn = header.createDiv({ cls: 'clickable-icon', attr: { 'aria-label': 'New note' } });
     setIcon(newBtn, 'square-pen');
     this.registerDomEvent(newBtn, 'click', () => this.createNote());
@@ -2364,8 +2364,8 @@ class LynxView extends ItemView {
     root.toggleClass('shows-list', single && this.pane === 'list');
     this.navEl.style.width = single ? '' : `${this.s.navWidth}px`;
     // Trackpad swipes only apply when stacked; elsewhere keep wheel scrolling passive.
-    if (single) root.addEventListener('wheel', this.onWheel, { passive: false });
-    else root.removeEventListener('wheel', this.onWheel);
+    if (single && this.onWheel) root.addEventListener('wheel', this.onWheel, { passive: false });
+    else if (this.onWheel) root.removeEventListener('wheel', this.onWheel);
     requestAnimationFrame(() => requestAnimationFrame(() => root.removeClass('is-swiping')));
     this.queueRender();
   }
@@ -2400,7 +2400,7 @@ class LynxView extends ItemView {
   }
 
   /**
-   * Move the stacked panes mid-swipe. p is how far the note list has slid in:
+   * Move the stacked panes mid trackpad swipe. p is how far the note list has slid in:
    * 0 shows folders/tags, 1 the list. The CSS turns it into both panes' positions.
    */
   dragPanes(p) {
@@ -2418,9 +2418,11 @@ class LynxView extends ItemView {
   /** Swipe right on the note list to go back; the panes follow the finger. */
   setupSwipeBack(list) {
     let start = null; // {x, y, axis}
-    const reset = (pane) => {
+    const reset = () => {
+      this.contentEl.removeClass('is-swiping');
+      list.style.transform = '';
+      this.navEl.style.transform = '';
       start = null;
-      this.endPaneDrag(pane);
     };
     this.registerDomEvent(list, 'touchstart', (e) => {
       if (e.touches.length !== 1 || !this.single || this.pane !== 'list') return;
@@ -2433,15 +2435,20 @@ class LynxView extends ItemView {
       if (!start.axis) {
         if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
         start.axis = Math.abs(dx) > Math.abs(dy) && dx > 0 ? 'x' : 'y';
+        if (start.axis === 'x') this.contentEl.addClass('is-swiping');
       }
-      if (start.axis === 'x') this.dragPanes(1 - Math.max(0, dx) / (list.clientWidth || 1));
+      if (start.axis !== 'x') return;
+      const d = Math.max(0, dx);
+      list.style.transform = `translateX(${d}px)`;
+      this.navEl.style.transform = `translateX(${-30 + (30 * d) / (list.clientWidth || 1)}%)`;
     }, { passive: true });
     this.registerDomEvent(list, 'touchend', (e) => {
       if (!start) return;
-      const swiped = start.axis === 'x' && e.changedTouches[0].clientX - start.x > list.clientWidth * SWIPE_COMMIT;
-      reset(swiped ? 'nav' : null);
+      const swiped = start.axis === 'x' && e.changedTouches[0].clientX - start.x > list.clientWidth * 0.3;
+      reset();
+      if (swiped) this.showPane('nav');
     });
-    this.registerDomEvent(list, 'touchcancel', () => reset(null));
+    this.registerDomEvent(list, 'touchcancel', reset);
   }
 
   /**
