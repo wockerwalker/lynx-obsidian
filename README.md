@@ -22,11 +22,11 @@ Wondering how this differs from Notebook Navigator? Lynx sets itself apart in 3 
 
 ### Folders and tags
 
-- Folders sit above tags, and nested tags form a tree.
+- Navigate folders and tags in one list.
 - Give any tag or folder its own icon.
 - Rename or delete a tag across every note that uses it.
 - Create a new note directly in a folder or with a tag.
-- Create a new folder from a folder's context menu (or the vault's, for a top-level one).
+- Create and rename folders.
 
 ### Notes list
 
