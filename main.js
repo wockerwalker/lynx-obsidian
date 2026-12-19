@@ -2463,7 +2463,9 @@ class LynxView extends ItemView {
     // open in their default app, and their row stays selected, as no note opens to move it.
     if (!opensInObsidian(this.app, file)) {
       this.setActive(file.path, false);
-      await this.app.openWithDefaultApp(file.path);
+      // true skips the "unknown file type" warning, as Obsidian's own
+      // "Open in default app" does. Executables still ask.
+      await this.app.openWithDefaultApp(file.path, true);
       return;
     }
     await this.app.workspace.getLeaf(newLeaf || false).openFile(file, opts);

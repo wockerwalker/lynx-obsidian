@@ -8,6 +8,42 @@
   height: 100%;
 }
 
+/* One strength for every divider. Light mode needs more contrast than the
+   theme's border color gives, especially over a translucent window. */
+.lynx-view {
+  --lynx-line: color-mix(in srgb, var(--background-modifier-border) 60%, transparent);
+}
+
+/* An opaque dark window takes the theme's border color at full strength */
+.theme-dark:not(.is-translucent) .lynx-view,
+.theme-dark.is-fullscreen .lynx-view {
+  --lynx-line: var(--background-modifier-border);
+}
+
+.theme-light .lynx-view {
+  --lynx-line: color-mix(in srgb, var(--text-normal) 14%, transparent);
+}
+
+/* Divider under the window's tab bar, across both panes (desktop sidebar).
+   It stands in for Obsidian's own line there while Lynx is showing. */
+body:not(.is-mobile) .mod-sidedock .workspace-tab-header-container:has(.workspace-tab-header.is-active[data-type="lynx-view"]) {
+  border-bottom-color: transparent;
+}
+
+body:not(.is-mobile) .mod-sidedock .lynx-view.view-content {
+  position: relative;
+}
+
+body:not(.is-mobile) .mod-sidedock .lynx-view::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--lynx-line);
+}
+
 /* ---------- Left pane: folders + tags ---------- */
 
 .lynx-nav {
@@ -96,9 +132,8 @@
 
 .lynx-nav-sep {
   height: 1px;
-  margin: 7px var(--lynx-nav-inset);
-  background: var(--background-modifier-border);
-  opacity: 0.6;
+  margin: 7px 0; /* as wide as the selection highlight */
+  background: var(--lynx-line);
 }
 
 .lynx-nav-item > *,
@@ -125,7 +160,17 @@
   min-height: 44px;
   padding: 6px 10px 6px 20px;
   box-sizing: border-box;
-  border-bottom: 1px solid var(--background-modifier-border);
+  position: relative;
+}
+
+/* As wide as a selected note's highlight */
+.lynx-list-header::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  border-bottom: 1px solid var(--lynx-line);
 }
 
 .lynx-list-heading {
@@ -188,10 +233,10 @@
 .lynx-row-inner::after {
   content: "";
   position: absolute;
-  left: 12px;
-  right: 12px;
+  left: 0;
+  right: 0;
   bottom: 0;
-  border-bottom: 1px solid var(--background-modifier-border);
+  border-bottom: 1px solid var(--lynx-line);
 }
 
 .lynx-row.is-hover .lynx-row-inner {
@@ -205,6 +250,11 @@
 /* Dark mode: the default active tint is too faint against black */
 .theme-dark .lynx-row.is-active .lynx-row-inner {
   background: hsla(var(--interactive-accent-hsl), 0.3);
+}
+
+/* Light mode: the default tint washes out, most of all against a gray window */
+.theme-light .lynx-row.is-active .lynx-row-inner {
+  background: hsla(var(--interactive-accent-hsl), 0.16);
 }
 
 /* Tint reaches 1px up, over the previous row's separator line,
@@ -572,6 +622,11 @@
 .is-translucent:not(.is-fullscreen) .mod-sidedock .lynx-nav,
 .is-translucent:not(.is-fullscreen) .mod-sidedock .lynx-list {
   background: transparent;
+}
+
+/* Obsidian's translucent divider color is too faint to see on dark */
+.is-translucent:not(.is-fullscreen) .mod-sidedock .lynx-nav {
+  border-right-color: var(--lynx-line);
 }
 
 .is-translucent:not(.is-fullscreen) .mod-sidedock .is-single-pane.shows-list .lynx-nav {
