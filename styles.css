@@ -565,6 +565,19 @@
   color: var(--text-normal);
 }
 
+/* Translucent window (Settings → Appearance; e.g. the Cupertino theme): let the
+   sidebar's see-through background show through Lynx, as it does for the file
+   explorer. See-through panes can't cover each other, so when stacked the
+   folders and tags pane slides fully aside instead of drifting behind the list. */
+.is-translucent:not(.is-fullscreen) .mod-sidedock .lynx-nav,
+.is-translucent:not(.is-fullscreen) .mod-sidedock .lynx-list {
+  background: transparent;
+}
+
+.is-translucent:not(.is-fullscreen) .mod-sidedock .is-single-pane.shows-list .lynx-nav {
+  transform: translateX(-100%);
+}
+
 /* Mobile sidebar: both panes take the drawer's own background */
 .workspace-drawer .lynx-nav,
 .workspace-drawer .lynx-list {
