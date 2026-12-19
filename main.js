@@ -217,8 +217,8 @@ function tagIcon(custom, hasChildren, expanded) {
   return custom || (hasChildren && !expanded ? 'tags' : DEFAULT_TAG_ICON);
 }
 
-/** Files a folder lists: anything Obsidian (or a plugin) can open. */
-function isListable(app, file) {
+/** Whether Obsidian (or a plugin) can open a file; others open in their default app. */
+function opensInObsidian(app, file) {
   if (fileKind(file.extension) !== 'other') return true;
   return app.viewRegistry?.isExtensionRegistered?.(file.extension.toLowerCase()) ?? false;
 }
@@ -1533,6 +1533,9 @@ class LynxView extends ItemView {
     this.registerEvent(vault.on('delete', (f) => { this.onDelete(f); touch(f); }));
     this.registerEvent(vault.on('rename', (f, oldPath) => { this.onRename(f, oldPath); touch(f, oldPath); }));
     this.registerEvent(metadataCache.on('changed', (f) => touch(f)));
+    this.registerEvent(vault.on('config-changed', (key) => {
+      if (key === 'showUnsupportedFiles') this.scheduleRefresh();
+    }));
     // Once Obsidian finishes indexing at startup, rescan so every note's tags are in.
     let resolvedOnce = metadataCache.resolved === true;
     this.registerEvent(metadataCache.on('resolved', () => {
@@ -1652,10 +1655,10 @@ class LynxView extends ItemView {
     let files = [];
     if (sel?.type === 'all') {
       // The vault parent: everything, subfolders included.
-      files = this.app.vault.getFiles().filter((f) => isListable(this.app, f) && !this.plugin.isHidden(f.path));
+      files = this.app.vault.getFiles().filter((f) => this.isShown(f) && !this.plugin.isHidden(f.path));
     } else if (sel?.type === 'folder') {
       const folder = this.app.vault.getAbstractFileByPath(sel.path);
-      if (folder instanceof TFolder) files = folder.children.filter((c) => c instanceof TFile && isListable(this.app, c));
+      if (folder instanceof TFolder) files = folder.children.filter((c) => c instanceof TFile && this.isShown(c));
     } else if (sel?.type === 'tag') {
       const node = this.index.tagMap.get(sel.key);
       if (node) files = this.filesAt(this.index.pathsUnder(node));
@@ -1663,6 +1666,11 @@ class LynxView extends ItemView {
       files = this.filesAt(this.index.untagged);
     }
     return sortFiles(files, this.s.sortOrder);
+  }
+
+  /** Files Obsidian can open, and with its "Detect all file extensions" on, every file, as in its file explorer. */
+  isShown(file) {
+    return opensInObsidian(this.app, file) || !!this.app.vault.getConfig('showUnsupportedFiles');
   }
 
   /** Untagged shows whenever some note is untagged. */
@@ -2451,6 +2459,13 @@ class LynxView extends ItemView {
   }
 
   async openFile(file, newLeaf, opts) {
+    // Files Obsidian can't open (listed with "Detect all file extensions" on)
+    // open in their default app, and their row stays selected, as no note opens to move it.
+    if (!opensInObsidian(this.app, file)) {
+      this.setActive(file.path, false);
+      await this.app.openWithDefaultApp(file.path);
+      return;
+    }
     await this.app.workspace.getLeaf(newLeaf || false).openFile(file, opts);
     // On phones, close the sidebar drawer so the note is in view, like the core file explorer.
     if (Platform.isPhone) {
@@ -2527,7 +2542,10 @@ class LynxView extends ItemView {
     }[e.key];
     if (next === undefined) return;
     e.preventDefault();
-    await this.openFile(this.items[next], false, { active: false });
+    // Moving onto a file Obsidian can't open selects it, without launching its app.
+    const file = this.items[next];
+    if (!opensInObsidian(this.app, file)) this.setActive(file.path, true);
+    else await this.openFile(file, false, { active: false });
     this.listScroll.focus();
   }
 

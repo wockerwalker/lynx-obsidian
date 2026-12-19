@@ -31,6 +31,7 @@ Wondering how this differs from Notebook Navigator? Lynx sets itself apart in 3 
 ### Notes list
 
 - Rows of uniform height with title, preview text, tags and an image thumbnail.
+- With Obsidian's "Detect all file extensions" on, also lists files Obsidian can't open, which open in their default app.
 - Three densities: Comfortable, Cozy and Compact.
 - Sort by modified date, created date or title. Group by date or folder.
 - Pin notes to the top of a list.
