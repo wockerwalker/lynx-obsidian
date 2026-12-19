@@ -48,11 +48,18 @@ const DENSITY = {
 const DENSITY_OPTIONS = { comfortable: 'Comfortable', cozy: 'Cozy', compact: 'Compact' };
 const layoutOf = (s) => DENSITY[s.density] || DENSITY.comfortable;
 
+// Folder/tag indent per nesting level, in px. Comfortable is the original
+// step (icon slot + gap, so a child icon lines up with its parent's label);
+// the tighter steps keep deep trees readable in a narrow pane.
+const NAV_INDENT = { comfortable: 24, cozy: 18, compact: 12 };
+const navIndentOf = (s) => NAV_INDENT[s.navIndent] ?? NAV_INDENT.comfortable;
+
 const DEFAULT_SETTINGS = {
   // Navigation
   showSearch: true,
   showFolders: true,
   showNavTags: true,
+  navIndent: 'comfortable',
   // Notes list
   density: 'comfortable',
   sortOrder: 'modified-desc',
@@ -1701,6 +1708,7 @@ class LynxView extends ItemView {
     el.empty();
     const { s } = this;
     const sel = s.selection;
+    el.style.setProperty('--lynx-nav-indent', `${navIndentOf(s)}px`);
 
     const renderFolder = (folder, depth) => {
       const subs = this.sortedFolders(folder);
@@ -2660,6 +2668,7 @@ class LynxSettingTab extends PluginSettingTab {
           toggle('Search', 'showSearch'),
           toggle('Folders', 'showFolders'),
           toggle('Tags', 'showNavTags'),
+          dropdown('Folder indent', 'navIndent', DENSITY_OPTIONS),
         ],
       },
       {
