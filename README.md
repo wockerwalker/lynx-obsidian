@@ -41,6 +41,7 @@ On desktop and tablet:
 
 - Drag notes onto a folder to move them.
 - Drag notes onto a tag to add that tag.
+- Drag a tag onto another tag to nest it there.
 - Drag notes into the editor to insert links to them.
 
 ### Search
