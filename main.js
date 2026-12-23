@@ -1502,6 +1502,7 @@ class LynxView extends ItemView {
     const layoutRo = new ResizeObserver(() => this.updateLayout());
     layoutRo.observe(root);
     this.register(() => { ro.disconnect(); layoutRo.disconnect(); });
+    this.watchSidebar();
 
     this.registerVaultEvents();
     this.activePath = this.app.workspace.getActiveFile()?.path ?? null;
@@ -1513,6 +1514,47 @@ class LynxView extends ItemView {
 
   async onClose() {
     if (this.raf) this.contentEl.win.cancelAnimationFrame(this.raf);
+  }
+
+  /** Refit to the sidebar when something resizes, the layout moves or the theme changes. Never on scroll. */
+  watchSidebar() {
+    this.room = 0; // px of Lynx that a floating vault bar covers
+    let bar = null;
+    let tabHeader = null;
+    const observer = new ResizeObserver(() => fit()); // also fires when Lynx's tab is shown or hidden
+    const fit = () => {
+      const box = this.containerEl.getBoundingClientRect();
+      const split = this.containerEl.closest('.mod-sidedock');
+
+      // Obsidian's divider under the tab bar gives way to Lynx's own while Lynx is showing.
+      const header = this.containerEl.closest('.workspace-tabs')?.querySelector(':scope > .workspace-tab-header-container');
+      if (header !== tabHeader) tabHeader?.classList.remove('lynx-shown-below');
+      tabHeader = header;
+      tabHeader?.classList.toggle('lynx-shown-below', !!split && box.height > 0);
+
+      const found = split?.querySelector(':scope > .workspace-sidedock-vault-profile') ?? null;
+      if (found !== bar) {
+        if (bar) observer.unobserve(bar);
+        if (found) observer.observe(found);
+        bar = found;
+      }
+      // Themes such as Cupertino float the bar over the bottom of the sidebar.
+      const b = bar?.getBoundingClientRect();
+      const covers = b?.height && b.left < box.right && b.right > box.left && b.top > box.top + box.height / 2;
+      this.room = covers ? Math.max(0, Math.round(box.bottom - b.top)) : 0;
+      // With the bar hidden by Lynx's setting, the theme's room for it goes too.
+      const hidden = !this.plugin.settings.vaultSwitcherVisible && !!split?.classList.contains('mod-left-split');
+      this.contentEl.classList.toggle('lynx-under-bar', this.room > 0 || hidden);
+      this.contentEl.style.setProperty('--lynx-room', `${this.room}px`);
+    };
+    const later = () => this.contentEl.win.requestAnimationFrame(fit); // once the new styles are in
+    observer.observe(this.containerEl);
+    this.registerEvent(this.app.workspace.on('layout-change', later));
+    this.registerEvent(this.app.workspace.on('css-change', later));
+    this.register(() => {
+      observer.disconnect();
+      tabHeader?.classList.remove('lynx-shown-below');
+    });
   }
 
   registerVaultEvents() {
@@ -2533,7 +2575,7 @@ class LynxView extends ItemView {
     const h = this.geo.rowH;
     const sc = this.listScroll;
     const top = this.offsets[i] + this.spacer.offsetTop; // offsetTop: the list's top inset
-    const view = sc.clientHeight - (parseFloat(sc.win.getComputedStyle(sc).scrollPaddingBottom) || 0); // less any room for a floating vault bar
+    const view = sc.clientHeight - this.room; // the bottom of the list may be under the vault bar
     if (top < sc.scrollTop) sc.scrollTop = top - this.spacer.offsetTop;
     else if (top + h > sc.scrollTop + view) sc.scrollTop = top + h - view;
     this.renderRows();
