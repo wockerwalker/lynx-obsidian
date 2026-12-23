@@ -2533,8 +2533,9 @@ class LynxView extends ItemView {
     const h = this.geo.rowH;
     const sc = this.listScroll;
     const top = this.offsets[i] + this.spacer.offsetTop; // offsetTop: the list's top inset
+    const view = sc.clientHeight - (parseFloat(sc.win.getComputedStyle(sc).scrollPaddingBottom) || 0); // less any room for a floating vault bar
     if (top < sc.scrollTop) sc.scrollTop = top - this.spacer.offsetTop;
-    else if (top + h > sc.scrollTop + sc.clientHeight) sc.scrollTop = top + h - sc.clientHeight;
+    else if (top + h > sc.scrollTop + view) sc.scrollTop = top + h - view;
     this.renderRows();
   }
 

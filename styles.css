@@ -869,6 +869,56 @@ body:not(.is-phone) .lynx-settings .setting-item .setting-item-info {
   align-self: center;
 }
 
+/* ---------- Themes that float the vault bar over the sidebar ---------- */
+
+/* Themes such as Cupertino float the vault bar over the bottom of the sidebar. Lynx
+   runs under it and leaves its height (--lynx-room) free at the end of each pane.
+   CSS can't read that height directly, so view timelines measure it: each animation
+   turns an element's distance from the bottom of its scroll box into px. The bar's
+   distance, less any gap already below the view, is how much of Lynx it covers:
+   0 for a bar that has its own space. One over 200px up isn't at the bottom. */
+@property --lynx-covered { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --lynx-room { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@keyframes lynx-bar { to { --lynx-covered: 200px; } }
+@keyframes lynx-gap { to { --lynx-covered: -2000px; } }
+
+.mod-sidedock { timeline-scope: --lynx-bar, --lynx-tabs, --lynx-leaf; }
+.mod-sidedock > .workspace-sidedock-vault-profile { view-timeline: --lynx-bar; }
+.mod-sidedock .workspace-tabs:has(.lynx-view) { view-timeline: --lynx-tabs; }
+.mod-sidedock .workspace-leaf:has(.lynx-view) { view-timeline: --lynx-leaf; }
+
+.mod-sidedock .workspace-leaf-content:has(> .lynx-view) {
+  --lynx-gap-range: entry-crossing 100% entry-crossing calc(100% + 2000px);
+  animation: lynx-bar linear backwards, lynx-gap linear both, lynx-gap linear both !important;
+  animation-composition: add !important;
+  animation-timeline: --lynx-bar, --lynx-tabs, --lynx-leaf !important;
+  animation-range: cover 0px cover 200px, var(--lynx-gap-range), var(--lynx-gap-range) !important;
+  --lynx-room: max(0px, round(var(--lynx-covered), 1px));
+}
+
+/* !important drops the padding those themes add to clear the bar */
+@container not style(--lynx-room: 0px) {
+  .lynx-view.view-content {
+    padding-bottom: 0 !important;
+  }
+
+  .lynx-nav::after,
+  .lynx-list-scroll::after {
+    content: "";
+    display: block;
+    height: var(--lynx-room);
+  }
+
+  .lynx-list-scroll {
+    scroll-padding-bottom: var(--lynx-room);
+  }
+}
+
+/* No bar to clear while Lynx hides it */
+.lynx-hide-vault-switcher .mod-left-split .lynx-view.view-content {
+  padding-bottom: 0 !important;
+}
+
 /* ---------- Interface: hidden parts of Obsidian's window ---------- */
 
 /* Desktop: the whole bar, Help and Settings included (as the Hider plugin does).
