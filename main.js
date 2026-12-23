@@ -1789,14 +1789,54 @@ class LynxView extends ItemView {
     if (o.icon) setIcon(slot, o.icon);
     item.createSpan({ cls: 'lynx-nav-label', text: o.label });
 
+    const toggle = () => this.animateToggle(item, o.onToggle);
+    let iconClicked = false;
     item.addEventListener('click', (e) => {
       // Clicking the icon toggles a parent; elsewhere selects.
-      if (o.hasChildren && e.clientX <= slot.getBoundingClientRect().right + 2) o.onToggle();
+      iconClicked = o.hasChildren && e.clientX <= slot.getBoundingClientRect().right + 2;
+      if (iconClicked) toggle();
       else o.onSelect();
     });
-    if (o.hasChildren) item.addEventListener('dblclick', () => o.onToggle());
+    // A quick second click on the icon has already toggled; don't count it twice.
+    if (o.hasChildren) item.addEventListener('dblclick', () => { if (!iconClicked) toggle(); });
     if (o.onMenu) item.addEventListener('contextmenu', (e) => { e.preventDefault(); o.onMenu(e); });
     return item;
+  }
+
+  /** Run a parent's toggle (which redraws the nav), sliding its nested items open or closed. */
+  animateToggle(item, toggle) {
+    const el = this.navEl;
+    // Rows still sliding closed are already gone from the tree, so they don't count.
+    const rows = () => Array.from(el.querySelectorAll('.lynx-nav-item')).filter((r) => !r.closest('.is-closing'));
+    const nested = (all, i) => {
+      const depth = (r) => Number(r.style.getPropertyValue('--lynx-depth'));
+      let end = i + 1;
+      while (end < all.length && depth(all[end]) > depth(all[i])) end++;
+      return all.slice(i + 1, end);
+    };
+    const before = rows();
+    const i = before.indexOf(item); // only rows below the parent change, so its index holds
+    const old = i < 0 ? [] : nested(before, i);
+    toggle();
+    if (i < 0 || el.win.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const all = rows();
+    const parent = all[i];
+    if (!parent) return;
+    const opening = !old.length;
+    const moving = opening ? nested(all, i) : old;
+    if (!moving.length) return;
+
+    // Slide the rows as one block: a temporary wrapper whose height is animated.
+    const scroll = el.scrollTop;
+    const group = el.createDiv(opening ? 'lynx-nav-group' : 'lynx-nav-group is-closing');
+    parent.after(group);
+    group.append(...moving);
+    const shut = { height: '0px', opacity: 0 };
+    const open = { height: `${group.offsetHeight}px`, opacity: 1 };
+    const slide = group.animate(opening ? [shut, open] : [open, shut], { duration: 160, easing: 'ease-out', fill: 'forwards' });
+    el.scrollTop = scroll;
+    slide.onfinish = () => { if (opening) group.replaceWith(...moving); else group.remove(); };
   }
 
   toggleExpanded(key, id) {

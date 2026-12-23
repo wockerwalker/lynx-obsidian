@@ -130,6 +130,15 @@ body:not(.is-mobile) .mod-sidedock .lynx-view::before {
   white-space: nowrap;
 }
 
+/* Nested items while they slide open or closed (see animateToggle) */
+.lynx-nav-group {
+  overflow: hidden;
+}
+
+.lynx-nav-group.is-closing {
+  pointer-events: none;
+}
+
 .lynx-nav-sep {
   height: 1px;
   margin: 7px 0; /* as wide as the selection highlight */
