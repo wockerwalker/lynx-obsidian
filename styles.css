@@ -26,7 +26,7 @@
 
 /* Divider under the window's tab bar, across both panes (desktop sidebar).
    It stands in for Obsidian's own line there while Lynx is showing. */
-body:not(.is-mobile) .mod-sidedock .workspace-tab-header-container:has(.workspace-tab-header.is-active[data-type="lynx-view"]) {
+body:not(.is-mobile) .mod-sidedock .workspace-tab-header-container.lynx-shown-below {
   border-bottom-color: transparent;
 }
 
@@ -867,6 +867,22 @@ body:not(.is-mobile) .lynx-strip {
    Not on phones, where the label sits above a full-width dropdown. */
 body:not(.is-phone) .lynx-settings .setting-item .setting-item-info {
   align-self: center;
+}
+
+/* ---------- Themes that float the vault bar over the sidebar ---------- */
+
+/* watchSidebar() in main.js adds .lynx-under-bar and sets --lynx-room, the height
+   the bar covers. Lynx runs under the bar and leaves that much free at the end of
+   each pane. The long selector outweighs the padding themes add to clear the bar. */
+body:not(.is-mobile) .mod-sidedock .workspace-leaf-content[data-type="lynx-view"] > .view-content.lynx-view.lynx-under-bar {
+  padding-bottom: 0;
+}
+
+.lynx-under-bar .lynx-nav::after,
+.lynx-under-bar .lynx-list-scroll::after {
+  content: "";
+  display: block;
+  height: var(--lynx-room);
 }
 
 /* ---------- Interface: hidden parts of Obsidian's window ---------- */
