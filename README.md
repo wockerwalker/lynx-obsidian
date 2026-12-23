@@ -24,10 +24,10 @@ Wondering how this differs from Notebook Navigator? Lynx sets itself apart in 3 
 
 - Navigate folders and tags in one list.
 - Give any tag or folder its own icon.
-- Rename or delete a tag across every note that uses it.
-- Create a new note directly in a folder or with a tag.
+- Rename or delete tags across notes.
+- Create notes directly within folders or tags.
 - Create and rename folders.
-- Folder notes: on desktop and tablet, clicking a folder opens the note, canvas or base inside it with the same name.
+- Support for folder notes.
 
 ### Notes list
 
