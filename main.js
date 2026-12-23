@@ -2663,7 +2663,7 @@ class LynxSettingTab extends PluginSettingTab {
   // Obsidian's declarative settings: renders grouped rows under each heading.
   getSettingDefinitions() {
     const toggle = (name, key) => ({ name, control: { type: 'toggle', key } });
-    const dropdown = (name, key, options, desc) => ({ name, ...(desc ? { desc } : {}), control: { type: 'dropdown', key, options } });
+    const dropdown = (name, key, options) => ({ name, control: { type: 'dropdown', key, options } });
     return [
       {
         type: 'group',
@@ -2672,7 +2672,7 @@ class LynxSettingTab extends PluginSettingTab {
           toggle('Search', 'showSearch'),
           toggle('Folders', 'showFolders'),
           toggle('Tags', 'showNavTags'),
-          dropdown('Subfolder indent', 'navIndent', DENSITY_OPTIONS, 'How far each nested folder level is indented'),
+          dropdown('Subfolder indent', 'navIndent', DENSITY_OPTIONS),
         ],
       },
       {
