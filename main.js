@@ -48,11 +48,20 @@ const DENSITY = {
 const DENSITY_OPTIONS = { comfortable: 'Comfortable', cozy: 'Cozy', compact: 'Compact' };
 const layoutOf = (s) => DENSITY[s.density] || DENSITY.comfortable;
 
+// Subfolder indent per nesting level, in px. Comfortable (and any unknown
+// value) returns null: the variable is left unset so the CSS default
+// calc(slot + gap) applies — 24px on desktop, 32px on mobile — keeping the
+// original spacing exactly. The tighter steps keep deep trees readable in
+// a narrow pane.
+const NAV_INDENT = { cozy: 18, compact: 12 };
+const navIndentOf = (s) => NAV_INDENT[s.navIndent] ?? null;
+
 const DEFAULT_SETTINGS = {
   // Navigation
   showSearch: true,
   showFolders: true,
   showNavTags: true,
+  navIndent: 'comfortable',
   // Notes list
   density: 'comfortable',
   sortOrder: 'modified-desc',
@@ -1701,6 +1710,9 @@ class LynxView extends ItemView {
     el.empty();
     const { s } = this;
     const sel = s.selection;
+    const navIndent = navIndentOf(s);
+    if (navIndent === null) el.style.removeProperty('--lynx-nav-indent');
+    else el.style.setProperty('--lynx-nav-indent', `${navIndent}px`);
 
     const renderFolder = (folder, depth) => {
       const subs = this.sortedFolders(folder);
@@ -2651,7 +2663,7 @@ class LynxSettingTab extends PluginSettingTab {
   // Obsidian's declarative settings: renders grouped rows under each heading.
   getSettingDefinitions() {
     const toggle = (name, key) => ({ name, control: { type: 'toggle', key } });
-    const dropdown = (name, key, options) => ({ name, control: { type: 'dropdown', key, options } });
+    const dropdown = (name, key, options, desc) => ({ name, ...(desc ? { desc } : {}), control: { type: 'dropdown', key, options } });
     return [
       {
         type: 'group',
@@ -2660,6 +2672,7 @@ class LynxSettingTab extends PluginSettingTab {
           toggle('Search', 'showSearch'),
           toggle('Folders', 'showFolders'),
           toggle('Tags', 'showNavTags'),
+          dropdown('Subfolder indent', 'navIndent', DENSITY_OPTIONS, 'How far each nested folder level is indented'),
         ],
       },
       {
