@@ -1681,6 +1681,15 @@ class LynxView extends ItemView {
     this.showPane('list');
   }
 
+  /** Select a folder, and open its folder note (`Name/Name.md`) if it has one. */
+  selectFolder(folder, evt) {
+    this.select({ type: 'folder', path: folder.path });
+    // Not on phones: opening a note closes the drawer, hiding the folder's list.
+    if (Platform.isPhone) return;
+    const note = this.app.vault.getAbstractFileByPath(`${folder.path}/${folder.name}.md`);
+    if (note instanceof TFile) this.openFile(note, Keymap.isModEvent(evt));
+  }
+
   /** Files for stored paths, skipping any that no longer exist. */
   filesAt(paths) {
     const files = [];
@@ -1752,7 +1761,7 @@ class LynxView extends ItemView {
         hasChildren: subs.length > 0, expanded,
         selected: sel?.type === 'folder' && sel.path === folder.path,
         onToggle: () => this.toggleExpanded('expandedFolders', folder.path),
-        onSelect: () => this.select({ type: 'folder', path: folder.path }),
+        onSelect: (e) => this.selectFolder(folder, e),
         onMenu: (e) => this.folderMenu(e, folder),
       });
       this.makeDropTarget(item, 'move', (files) => this.moveFiles(files, folder));
@@ -1837,7 +1846,7 @@ class LynxView extends ItemView {
       // Clicking the icon toggles a parent; elsewhere selects.
       iconClicked = o.hasChildren && e.clientX <= slot.getBoundingClientRect().right + 2;
       if (iconClicked) toggle();
-      else o.onSelect();
+      else o.onSelect(e);
     });
     // A quick second click on the icon has already toggled; don't count it twice.
     if (o.hasChildren) item.addEventListener('dblclick', () => { if (!iconClicked) toggle(); });
