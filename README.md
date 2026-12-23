@@ -82,7 +82,7 @@ No hotkeys are set by default. You can add your own under **Settings → Hotkeys
 
 ## Settings
 
-- **Navigation:** show or hide Search, Folders and Tags; nesting indent (Comfortable, Cozy or Compact).
+- **Navigation:** show or hide Search, Folders and Tags.
 - **Notes list:** density, sort order and grouping.
 - **Editor:** show or hide tags, links and properties.
 - **Interface:** show or hide the vault switcher, status bar and tab bar.

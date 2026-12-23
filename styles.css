@@ -47,11 +47,10 @@ body:not(.is-mobile) .mod-sidedock .lynx-view::before {
 /* ---------- Left pane: folders + tags ---------- */
 
 .lynx-nav {
-  /* Icon slot and the gap after it. A nested item is indented by exactly
-     slot + gap, so its icon lines up with its parent's label. */
+  /* Icon slot, the gap after it, and how far each nesting level is indented. */
   --lynx-nav-slot: 18px;
   --lynx-nav-gap: 6px;
-  --lynx-nav-indent: calc(var(--lynx-nav-slot) + var(--lynx-nav-gap)); /* per level; Nesting indent setting overrides (Comfortable leaves this default) */
+  --lynx-nav-indent: 14px;
   --lynx-nav-inset: 8px; /* space before a top-level icon */
   flex: none;
   overflow-y: auto;
@@ -644,6 +643,7 @@ body:not(.is-mobile) .mod-sidedock .lynx-view::before {
 .is-mobile .lynx-nav {
   --lynx-nav-slot: 22px;
   --lynx-nav-gap: 10px;
+  --lynx-nav-indent: 20px;
   --lynx-nav-inset: 16px; /* icons line up with the vault picker's name */
 }
 
