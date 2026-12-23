@@ -8,20 +8,15 @@
   height: 100%;
 }
 
-/* One strength for every divider. Light mode needs more contrast than the
-   theme's border color gives, especially over a translucent window. */
+/* One strength for every divider, mixed from the text color: the theme's
+   border color is too faint on a single-tone or translucent sidebar. */
 .lynx-view {
-  --lynx-line: color-mix(in srgb, var(--background-modifier-border) 60%, transparent);
-}
-
-/* An opaque dark window takes the theme's border color at full strength */
-.theme-dark:not(.is-translucent) .lynx-view,
-.theme-dark.is-fullscreen .lynx-view {
-  --lynx-line: var(--background-modifier-border);
-}
-
-.theme-light .lynx-view {
   --lynx-line: color-mix(in srgb, var(--text-normal) 14%, transparent);
+}
+
+/* Tags on note rows and in the editor's tag line: between muted and faint */
+body {
+  --lynx-tag-color: color-mix(in srgb, var(--text-muted) 50%, var(--text-faint));
 }
 
 /* Divider under the window's tab bar, across both panes (desktop sidebar).
@@ -55,8 +50,7 @@ body:not(.is-mobile) .mod-sidedock .lynx-view::before {
   flex: none;
   overflow-y: auto;
   padding: 8px 6px 16px;
-  background: var(--background-secondary);
-  border-right: 1px solid var(--divider-color);
+  border-right: 1px solid var(--lynx-line);
   box-sizing: border-box;
 }
 
@@ -78,7 +72,7 @@ body:not(.is-mobile) .mod-sidedock .lynx-view::before {
   padding-right: 8px;
   border-radius: var(--radius-s);
   cursor: pointer;
-  color: var(--nav-item-color);
+  color: var(--text-normal);
   font-size: var(--nav-item-size);
   user-select: none;
 }
@@ -150,17 +144,29 @@ body:not(.is-mobile) .mod-sidedock .lynx-view::before {
   pointer-events: none; /* keeps dragenter/leave on the item itself */
 }
 
+/* Desktop: the same side spacing as the note list, 8px around the highlight
+   and 12px inside it */
+body:not(.is-mobile) .lynx-nav {
+  --lynx-nav-inset: 12px;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+body:not(.is-mobile) .lynx-nav-item {
+  padding-right: 12px;
+}
+
 /* ---------- Right pane: note list ---------- */
 
 .lynx-list {
   flex: 1;
   min-width: 0;
-  background: var(--background-primary);
   display: flex;
   flex-direction: column;
 }
 
 .lynx-list-header {
+  --icon-color: var(--text-faint);
   flex: none;
   display: flex;
   align-items: center;
@@ -374,7 +380,7 @@ body:not(.is-mobile) .mod-sidedock .lynx-view::before {
   height: var(--lynx-tags-h);
   line-height: var(--lynx-tags-h);
   font-size: var(--lynx-tags-size);
-  color: var(--text-faint);
+  color: var(--lynx-tag-color);
   display: flex;
   align-items: center;
   gap: 12px;
@@ -394,15 +400,10 @@ body:not(.is-mobile) .mod-sidedock .lynx-view::before {
 .lynx-row-tag-icon {
   display: inline;
   margin-right: 3px;
-  opacity: 0.75; /* a shade lighter than the tag text */
 }
 
 .lynx-row-tag.is-pin {
   color: var(--text-accent);
-}
-
-.lynx-row-tag.is-pin .lynx-row-tag-icon {
-  opacity: 1;
 }
 
 .lynx-row-tags .lynx-row-tag-icon svg.svg-icon {
@@ -559,6 +560,8 @@ body:not(.is-mobile) .mod-sidedock .lynx-view::before {
   width: 100%;
   transition: transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
   will-change: transform;
+  /* Stacked panes have to cover each other; side by side they show the sidebar */
+  background: var(--background-secondary);
 }
 
 .is-single-pane.is-swiping .lynx-nav,
@@ -633,13 +636,19 @@ body:not(.is-mobile) .mod-sidedock .lynx-view::before {
   background: transparent;
 }
 
-/* Obsidian's translucent divider color is too faint to see on dark */
-.is-translucent:not(.is-fullscreen) .mod-sidedock .lynx-nav {
-  border-right-color: var(--lynx-line);
-}
-
 .is-translucent:not(.is-fullscreen) .mod-sidedock .is-single-pane.shows-list .lynx-nav {
   transform: translateX(-100%);
+}
+
+/* Make translucency the only difference a translucent window makes: tint it
+   with the sidebar color, not black or white, and keep the usual dividers. A
+   bare `body` outranks Obsidian's default but yields to a theme's own tint. */
+body {
+  --workspace-background-translucent: color-mix(in srgb, var(--background-secondary) 50%, transparent);
+}
+
+body.is-translucent:not(.is-fullscreen) {
+  --divider-color: var(--background-modifier-border);
 }
 
 /* Mobile sidebar: both panes take the drawer's own background */
@@ -754,7 +763,7 @@ body:not(.is-mobile) .mod-sidedock .lynx-view::before {
   min-height: 24px;
   margin-bottom: 12px;
   font-size: var(--font-ui-small);
-  color: var(--text-faint);
+  color: var(--lynx-tag-color);
   user-select: none;
   -webkit-user-select: none;
 }
