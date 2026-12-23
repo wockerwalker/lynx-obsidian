@@ -48,7 +48,7 @@ const DENSITY = {
 const DENSITY_OPTIONS = { comfortable: 'Comfortable', cozy: 'Cozy', compact: 'Compact' };
 const layoutOf = (s) => DENSITY[s.density] || DENSITY.comfortable;
 
-// Subfolder indent per nesting level, in px. Comfortable (and any unknown
+// Nesting indent per nesting level, in px. Comfortable (and any unknown
 // value) returns null: the variable is left unset so the CSS default
 // calc(slot + gap) applies — 24px on desktop, 32px on mobile — keeping the
 // original spacing exactly. The tighter steps keep deep trees readable in
@@ -2663,7 +2663,7 @@ class LynxSettingTab extends PluginSettingTab {
   // Obsidian's declarative settings: renders grouped rows under each heading.
   getSettingDefinitions() {
     const toggle = (name, key) => ({ name, control: { type: 'toggle', key } });
-    const dropdown = (name, key, options, desc) => ({ name, ...(desc ? { desc } : {}), control: { type: 'dropdown', key, options } });
+    const dropdown = (name, key, options) => ({ name, control: { type: 'dropdown', key, options } });
     return [
       {
         type: 'group',
@@ -2672,7 +2672,7 @@ class LynxSettingTab extends PluginSettingTab {
           toggle('Search', 'showSearch'),
           toggle('Folders', 'showFolders'),
           toggle('Tags', 'showNavTags'),
-          dropdown('Subfolder indent', 'navIndent', DENSITY_OPTIONS, 'How far each nested folder level is indented'),
+          dropdown('Nesting indent', 'navIndent', DENSITY_OPTIONS),
         ],
       },
       {

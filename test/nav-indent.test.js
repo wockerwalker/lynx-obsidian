@@ -20,7 +20,7 @@ test('navIndentOf falls back to the CSS default for unknown values', () => {
   assert.equal(navIndentOf({ navIndent: 'wide' }), null);
 });
 
-test('the default subfolder indent keeps the original spacing', () => {
+test('the default nesting indent keeps the original spacing', () => {
   assert.equal(DEFAULT_SETTINGS.navIndent, 'comfortable');
   assert.equal(navIndentOf(DEFAULT_SETTINGS), null);
 });

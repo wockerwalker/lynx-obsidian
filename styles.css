@@ -51,7 +51,7 @@ body:not(.is-mobile) .mod-sidedock .lynx-view::before {
      slot + gap, so its icon lines up with its parent's label. */
   --lynx-nav-slot: 18px;
   --lynx-nav-gap: 6px;
-  --lynx-nav-indent: calc(var(--lynx-nav-slot) + var(--lynx-nav-gap)); /* per level; Subfolder indent setting overrides (Comfortable leaves this default) */
+  --lynx-nav-indent: calc(var(--lynx-nav-slot) + var(--lynx-nav-gap)); /* per level; Nesting indent setting overrides (Comfortable leaves this default) */
   --lynx-nav-inset: 8px; /* space before a top-level icon */
   flex: none;
   overflow-y: auto;
