@@ -146,6 +146,15 @@ body:not(.is-mobile) .mod-sidedock .lynx-view::before {
   background: var(--lynx-line);
 }
 
+/* A little air between `tags` and each property, but not after a section line */
+.lynx-nav-property {
+  margin-top: 6px;
+}
+
+.lynx-nav-sep + .lynx-nav-property {
+  margin-top: 0;
+}
+
 .lynx-nav-item > *,
 .lynx-row-inner > * {
   pointer-events: none; /* keeps dragenter/leave on the item itself */

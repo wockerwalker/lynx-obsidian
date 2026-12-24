@@ -53,6 +53,7 @@ const DEFAULT_SETTINGS = {
   showSearch: true,
   showFolders: true,
   showNavTags: true,
+  showProperties: false,
   // Notes list
   density: 'comfortable',
   sortOrder: 'modified-desc',
@@ -73,10 +74,11 @@ const DEFAULT_SETTINGS = {
   folderIcons: {},       // folder path -> icon id
   expandedFolders: [],
   expandedTags: [],
+  expandedProperties: [],
   vaultCollapsed: false, // the vault-name parent at the top of the folder tree
   hiddenFolders: [],     // folder paths Lynx ignores, subfolders included
   pinned: [],            // file paths kept at the top of any list they're in
-  selection: null,       // {type:'all'} | {type:'folder', path} | {type:'tag', key} | {type:'untagged'}
+  selection: null,       // {type:'all'} | {type:'folder', path} | {type:'tag', key} | {type:'untagged'} | {type:'property', key} | {type:'tagged'}
 };
 
 // Interface setting -> class that hides that part while it's off (rules in styles.css)
@@ -463,10 +465,10 @@ class TagIndex {
     }
   }
 
-  /** Paths of notes tagged with this node's tag or any tag nested under it. */
+  /** Paths of notes under this node or any nested under it; the root (no files of its own) gives them all. */
   pathsUnder(node) {
     const paths = new Set();
-    const collect = (n) => { n.files.forEach((p) => paths.add(p)); n.children.forEach(collect); };
+    const collect = (n) => { n.files?.forEach((p) => paths.add(p)); n.children.forEach(collect); };
     collect(node);
     return paths;
   }
@@ -501,6 +503,54 @@ class TagIndex {
       this.tagMap.delete(node.key);
       node = node.parent;
     }
+  }
+}
+
+// Tags have their own section; the other two are Obsidian's plumbing rather than things to browse.
+const SKIPPED_PROPERTIES = new Set(['tags', 'tag', 'aliases', 'alias', 'cssclasses', 'cssclass']);
+
+/** A property's values as display strings; links show as their alias or note name. */
+function propertyValues(value) {
+  return [value].flat()
+    .filter((v) => ['string', 'number', 'boolean'].includes(typeof v))
+    .map((v) => String(v).replace(/\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g, (_, link, alias) => alias || link.split('/').pop()).trim())
+    .filter(Boolean);
+}
+
+/** The icon Obsidian's properties editor gives a property's type. Undocumented, hence the fallback. */
+function propertyIcon(app, name) {
+  return app.metadataTypeManager?.getTypeInfo?.(name)?.expected?.icon || 'list';
+}
+
+/**
+ * TagIndex's tree, two levels deep: property names, then their values. A note is
+ * filed under the name even when the property is empty.
+ */
+class PropertyIndex extends TagIndex {
+  add(file) {
+    if (this.isHidden(file.path)) return;
+    const frontmatter = this.app.metadataCache.getFileCache(file)?.frontmatter;
+    const keys = new Set();
+    const under = (parent, name, path) => {
+      const childKey = name.toLowerCase();
+      let node = parent.children.get(childKey);
+      if (!node) {
+        // Joined with a newline, since names and values may themselves contain "/".
+        const key = parent.key ? `${parent.key}\n${childKey}` : childKey;
+        node = { name, path, key, children: new Map(), files: new Set(), parent, childKey };
+        parent.children.set(childKey, node);
+        this.tagMap.set(key, node);
+      }
+      node.files.add(file.path);
+      keys.add(node.key);
+      return node;
+    };
+    for (const [property, value] of Object.entries(frontmatter || {})) {
+      if (SKIPPED_PROPERTIES.has(property.toLowerCase())) continue;
+      const node = under(this.tagRoot, property, property);
+      for (const v of propertyValues(value)) under(node, v, `${property}: ${v}`);
+    }
+    if (keys.size) this.byFile.set(file.path, [...keys]);
   }
 }
 
@@ -1480,6 +1530,7 @@ class LynxView extends ItemView {
     this.geo = rowGeometry(plugin.settings);
     // Tag index
     this.index = null;             // TagIndex, created on first refresh
+    this.properties = null;        // PropertyIndex, only while the setting is on
     this.needFullIndex = true;     // full rescan on next refresh (startup, folder changes)
     this.indexChanges = new Set(); // note paths to re-index on next refresh
     this.pendingTagKey = null;     // a just-renamed tag the index hasn't caught up with yet
@@ -1667,9 +1718,19 @@ class LynxView extends ItemView {
     if (!this.index) this.index = new TagIndex(this.app, (p) => this.plugin.isHidden(p));
     if (this.needFullIndex) {
       this.index.rebuild();
+      this.properties = null;
       this.needFullIndex = false;
     } else if (this.indexChanges.size) {
       this.index.update(this.indexChanges);
+    }
+    // Built when the setting is first on, then kept current alongside the tags.
+    if (!this.s.showProperties) {
+      this.properties = null;
+    } else if (!this.properties) {
+      this.properties = new PropertyIndex(this.app, (p) => this.plugin.isHidden(p));
+      this.properties.rebuild();
+    } else {
+      this.properties.update(this.indexChanges);
     }
     this.indexChanges.clear();
   }
@@ -1683,7 +1744,9 @@ class LynxView extends ItemView {
       (sel?.type === 'folder' && s.showFolders && !this.plugin.isHidden(sel.path) &&
         this.app.vault.getAbstractFileByPath(sel.path) instanceof TFolder) ||
       (sel?.type === 'tag' && s.showNavTags && (this.index.tagMap.has(sel.key) || sel.key === this.pendingTagKey)) ||
-      (sel?.type === 'untagged' && this.showsUntagged());
+      (sel?.type === 'untagged' && this.showsUntagged()) ||
+      (sel?.type === 'property' && this.properties?.tagMap.has(sel.key)) ||
+      (sel?.type === 'tagged' && this.nestsTags());
     if (ok) return;
     const tag = s.showNavTags && this.index.sortedChildren()[0];
     s.selection =
@@ -1740,6 +1803,11 @@ class LynxView extends ItemView {
       if (node) files = this.filesAt(this.index.pathsUnder(node));
     } else if (sel?.type === 'untagged') {
       files = this.filesAt(this.index.untagged);
+    } else if (sel?.type === 'property') {
+      const node = this.properties?.tagMap.get(sel.key);
+      if (node) files = this.filesAt(this.properties.pathsUnder(node));
+    } else if (sel?.type === 'tagged') {
+      files = this.filesAt(this.index.pathsUnder(this.index.tagRoot));
     }
     return sortFiles(files, this.s.sortOrder);
   }
@@ -1754,12 +1822,19 @@ class LynxView extends ItemView {
     return this.index.untagged.size > 0;
   }
 
+  /** With Tags and Properties both on, tags sit under a `tags` parent among the properties. */
+  nestsTags() {
+    return this.s.showNavTags && this.s.showProperties;
+  }
+
   selectionLabel() {
     const sel = this.s.selection;
     if (sel?.type === 'all') return this.app.vault.getName();
     if (sel?.type === 'folder') return this.app.vault.getAbstractFileByPath(sel.path)?.name ?? '';
     if (sel?.type === 'tag') return this.index.tagMap.get(sel.key)?.path ?? '';
     if (sel?.type === 'untagged') return 'Untagged';
+    if (sel?.type === 'tagged') return 'tags';
+    if (sel?.type === 'property') return this.properties?.tagMap.get(sel.key)?.path ?? '';
     return '';
   }
 
@@ -1838,17 +1913,60 @@ class LynxView extends ItemView {
         if (expanded) subs.forEach((f) => renderFolder(f, 1));
       });
     }
-    if (s.showNavTags || this.showsUntagged()) {
-      sections.push(() => {
-        if (s.showNavTags) this.index.sortedChildren().forEach((n) => renderTag(n, 0));
-        if (this.showsUntagged()) {
+    const renderTags = (depth) => {
+      if (s.showNavTags) this.index.sortedChildren().forEach((n) => renderTag(n, depth));
+      if (this.showsUntagged()) {
+        this.navItem(el, {
+          depth, label: 'Untagged', icon: DEFAULT_TAG_ICON, hasChildren: false,
+          selected: sel?.type === 'untagged',
+          onSelect: () => this.select({ type: 'untagged' }),
+        });
+      }
+    };
+    const renderProperties = () => {
+      for (const node of this.properties?.sortedChildren() ?? []) {
+        const values = this.properties.sortedChildren(node);
+        const expanded = s.expandedProperties.includes(node.key);
+        const head = this.navItem(el, {
+          depth: 0, label: node.name, icon: propertyIcon(this.app, node.name), hasChildren: values.length > 0, expanded,
+          selected: sel?.type === 'property' && sel.key === node.key,
+          onToggle: () => this.toggleExpanded('expandedProperties', node.key),
+          onSelect: () => this.select({ type: 'property', key: node.key }),
+        });
+        head.addClass('lynx-nav-property'); // set apart from the group above
+        if (!expanded) continue;
+        for (const value of values) {
           this.navItem(el, {
-            depth: 0, label: 'Untagged', icon: DEFAULT_TAG_ICON, hasChildren: false,
-            selected: sel?.type === 'untagged',
-            onSelect: () => this.select({ type: 'untagged' }),
+            depth: 1, label: value.name, icon: 'dot', hasChildren: false,
+            selected: sel?.type === 'property' && sel.key === value.key,
+            onSelect: () => this.select({ type: 'property', key: value.key }),
           });
         }
-      });
+      }
+    };
+
+    const hasTags = (s.showNavTags && this.index.sortedChildren().length > 0) || this.showsUntagged();
+    const hasProperties = !!this.properties?.tagRoot.children.size;
+    if (this.nestsTags()) {
+      if (hasTags || hasProperties) {
+        sections.push(() => {
+          if (hasTags) {
+            // 'tags' is free to use here: PropertyIndex skips the property itself.
+            const expanded = s.expandedProperties.includes('tags');
+            this.navItem(el, {
+              depth: 0, label: 'tags', icon: tagIcon(null, true, expanded), hasChildren: true, expanded,
+              selected: sel?.type === 'tagged',
+              onToggle: () => this.toggleExpanded('expandedProperties', 'tags'),
+              onSelect: () => this.select({ type: 'tagged' }),
+            });
+            if (expanded) renderTags(1);
+          }
+          renderProperties();
+        });
+      }
+    } else {
+      if (hasTags) sections.push(() => renderTags(0));
+      if (hasProperties) sections.push(renderProperties);
     }
     sections.forEach((render, i) => { if (i) el.createDiv('lynx-nav-sep'); render(); });
     el.scrollTop = scroll;
@@ -2043,6 +2161,10 @@ class LynxView extends ItemView {
     const node = this.index.tagMap.get(key);
     if (!node) return;
     if (!this.s.showNavTags) { this.s.showNavTags = true; this.plugin.saveSoon(); }
+    if (this.nestsTags() && !this.s.expandedProperties.includes('tags')) {
+      this.s.expandedProperties.push('tags');
+      this.plugin.saveSoon();
+    }
     const exp = this.s.expandedTags;
     for (let p = node.parent; p?.key; p = p.parent) if (!exp.includes(p.key)) exp.push(p.key);
     this.select({ type: 'tag', key });
@@ -2520,6 +2642,16 @@ class LynxView extends ItemView {
       setIcon(span.createSpan('lynx-row-tag-icon'), this.s.tagIcons[t.toLowerCase()] || DEFAULT_TAG_ICON);
       span.createSpan({ text: t.split('/').pop() });
     });
+    if (!this.s.showProperties) return;
+    // After the tags, on the same line, so rows keep their height.
+    const frontmatter = this.app.metadataCache.getFileCache(file)?.frontmatter;
+    for (const [property, value] of Object.entries(frontmatter || {})) {
+      const values = SKIPPED_PROPERTIES.has(property.toLowerCase()) ? [] : propertyValues(value);
+      if (!values.length) continue;
+      const span = el.createSpan({ cls: 'lynx-row-tag is-property', attr: { 'aria-label': property } });
+      setIcon(span.createSpan('lynx-row-tag-icon'), propertyIcon(this.app, property));
+      span.createSpan({ text: values.join(', ') });
+    }
   }
 
   /** Thumbnail box: an image (shrunk when worth it) or, for other attachments, a type icon. */
@@ -2777,6 +2909,7 @@ class LynxSettingTab extends PluginSettingTab {
           toggle('Search', 'showSearch'),
           toggle('Folders', 'showFolders'),
           toggle('Tags', 'showNavTags'),
+          toggle('Properties', 'showProperties'),
         ],
       },
       {

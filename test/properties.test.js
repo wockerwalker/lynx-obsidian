@@ -1,0 +1,50 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { TagIndex, PropertyIndex, propertyValues, obsidian } = require('./load');
+
+/** An index over notes given as {path: frontmatter}; editing `notes` and calling update re-reads them. */
+function indexOf(notes) {
+  const file = (p) => Object.assign(new obsidian.TFile(), { path: p, extension: 'md' });
+  const app = {
+    vault: { getMarkdownFiles: () => Object.keys(notes).map(file), getAbstractFileByPath: (p) => (p in notes ? file(p) : null) },
+    metadataCache: { getFileCache: (f) => ({ frontmatter: notes[f.path] }) },
+  };
+  const index = new PropertyIndex(app, () => false);
+  index.rebuild();
+  return index;
+}
+
+test('propertyValues flattens lists, shows link names and drops empties', () => {
+  assert.deepEqual(propertyValues(['[[People/Ann]]', '[[b|Bee]]', '', null, 3, false, {}]), ['Ann', 'Bee', '3', 'false']);
+});
+
+test('notes are filed by property name and value, skipping tags and aliases', () => {
+  const index = indexOf({
+    'a.md': { Species: 'Elf', tags: ['x'], aliases: ['y'] },
+    'b.md': { species: ['elf', 'a/b'] },
+    'c.md': { species: null },
+  });
+  assert.deepEqual(index.sortedChildren().map((n) => n.name), ['Species']);
+  const species = index.tagMap.get('species');
+  assert.equal(index.pathsUnder(species).size, 3);
+  assert.deepEqual([...index.tagMap.get('species\nelf').files], ['a.md', 'b.md']);
+  assert.equal(index.tagMap.get('species\na/b').path, 'species: a/b');
+});
+
+test('updating a note drops values and names nothing uses any more', () => {
+  const notes = { 'a.md': { species: 'elf' } };
+  const index = indexOf(notes);
+  notes['a.md'] = { home: 'north' };
+  index.update(['a.md']);
+  assert.deepEqual([...index.tagMap.keys()], ['home', 'home\nnorth']);
+});
+
+test('the top of the tag tree covers every tagged note, once', () => {
+  const index = new TagIndex({}, () => false);
+  index.ensure('work/a').files.add('a.md');
+  index.ensure('home').files.add('a.md');
+  index.ensure('home').files.add('b.md');
+  assert.deepEqual([...index.pathsUnder(index.tagRoot)].sort(), ['a.md', 'b.md']);
+});
