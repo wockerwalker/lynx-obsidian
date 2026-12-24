@@ -178,6 +178,12 @@ body:not(.is-mobile) .lynx-nav-item {
   position: relative;
 }
 
+/* Desktop: exactly as tall as the folder pane's first row, so their lines meet,
+   even where a theme pads the button enough to stretch it. */
+body:not(.is-mobile) .lynx-list-header {
+  height: 44px;
+}
+
 /* As wide as a selected note's highlight */
 .lynx-list-header::after {
   content: "";
@@ -627,7 +633,7 @@ body:not(.is-mobile) .lynx-nav-item {
   color: var(--text-normal);
 }
 
-/* Translucent window (Settings → Appearance; e.g. the Cupertino theme): let the
+/* Translucent window (Settings → Appearance, or a theme): let the
    sidebar's see-through background show through Lynx, as it does for the file
    explorer. See-through panes can't cover each other, so when stacked the
    folders and tags pane slides fully aside instead of drifting behind the list. */
@@ -880,12 +886,16 @@ body:not(.is-phone) .lynx-settings .setting-item .setting-item-info {
 
 /* ---------- Themes that float the vault bar over the sidebar ---------- */
 
+/* Some themes also pad every sidebar pane, to inset it and to clear
+   the bar. Lynx's rows bring their own spacing, so it stays edge to edge; the long
+   selector outweighs theirs. */
+body:not(.is-mobile) .mod-sidedock .workspace-leaf-content[data-type="lynx-view"] > .view-content.lynx-view {
+  padding: 0;
+}
+
 /* watchSidebar() in main.js adds .lynx-under-bar and sets --lynx-room, the height
    the bar covers. Lynx runs under the bar and leaves that much free at the end of
-   each pane. The long selector outweighs the padding themes add to clear the bar. */
-body:not(.is-mobile) .mod-sidedock .workspace-leaf-content[data-type="lynx-view"] > .view-content.lynx-view.lynx-under-bar {
-  padding-bottom: 0;
-}
+   each pane. */
 
 .lynx-under-bar .lynx-nav::after,
 .lynx-under-bar .lynx-list-scroll::after {
@@ -913,6 +923,16 @@ body.lynx-hide-vault-switcher:not(.is-mobile) .workspace-split.mod-primary-split
 }
 
 .lynx-hide-status-bar .status-bar {
+  display: none;
+}
+
+/* Everything still scrolls. The pseudo-element rule covers engines without scrollbar-width. */
+body.lynx-hide-scrollbars,
+body.lynx-hide-scrollbars * {
+  scrollbar-width: none;
+}
+
+body.lynx-hide-scrollbars ::-webkit-scrollbar {
   display: none;
 }
 
@@ -977,7 +997,8 @@ body.lynx-hide-breadcrumb:not(.is-mobile) .mod-root .workspace-leaf-content[data
 
 body.lynx-hide-breadcrumb:not(.is-mobile) .mod-root .workspace-leaf-content[data-type="markdown"].lynx-title-gone .view-header-title {
   visibility: visible;
-  opacity: 1;
+  /* Some themes fade the header's title out, with !important, until the bar is hovered */
+  opacity: 1 !important;
   color: var(--text-muted);
   transition: opacity 180ms ease;
 }

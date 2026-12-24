@@ -66,6 +66,7 @@ const DEFAULT_SETTINGS = {
   statusBarVisible: true,
   tabBarVisible: true,
   breadcrumbVisible: true, // desktop: the note's path in the editor header
+  scrollbarsVisible: true,
   // State
   navWidth: 180,
   tagIcons: {},          // lowercased tag path (no '#') -> icon id
@@ -84,6 +85,7 @@ const INTERFACE_CLASSES = {
   statusBarVisible: 'lynx-hide-status-bar',
   tabBarVisible: 'lynx-hide-tab-bar',
   breadcrumbVisible: 'lynx-hide-breadcrumb',
+  scrollbarsVisible: 'lynx-hide-scrollbars',
 };
 
 const SORT_OPTIONS = {
@@ -1559,7 +1561,7 @@ class LynxView extends ItemView {
         if (found) observer.observe(found);
         bar = found;
       }
-      // Themes such as Cupertino float the bar over the bottom of the sidebar.
+      // Some themes float the bar over the bottom of the sidebar.
       const b = bar?.getBoundingClientRect();
       const covers = b?.height && b.left < box.right && b.right > box.left && b.top > box.top + box.height / 2;
       this.room = covers ? Math.max(0, Math.round(box.bottom - b.top)) : 0;
@@ -2803,6 +2805,7 @@ class LynxSettingTab extends PluginSettingTab {
           toggle('Status bar', 'statusBarVisible'),
           toggle('Tab bar', 'tabBarVisible'),
           toggle('Breadcrumb', 'breadcrumbVisible'),
+          toggle('Scrollbars', 'scrollbarsVisible'),
         ],
       },
       // Appears once a folder has been hidden (right-click a folder). Emptying the field

@@ -61,7 +61,7 @@ Each note gets one quiet line showing its tags and a count of its links and back
 
 ### Fewer distractions
 
-For a calmer window, Lynx can hide Obsidian's vault switcher, status bar, tab bar and, on desktop, the breadcrumb above a note. Turn off any of them under **Interface** in Lynx's settings.
+For a calmer window, Lynx can hide Obsidian's vault switcher, status bar, tab bar, scrollbars and, on desktop, the breadcrumb above a note. Turn off any of them under **Interface** in Lynx's settings.
 
 ### Light and dark
 
@@ -86,7 +86,7 @@ No hotkeys are set by default. You can add your own under **Settings → Hotkeys
 - **Navigation:** show or hide Search, Folders and Tags.
 - **Notes list:** density, sort order and grouping.
 - **Editor:** show or hide tags, links and properties.
-- **Interface:** show or hide the vault switcher, status bar, tab bar and breadcrumb.
+- **Interface:** show or hide the vault switcher, status bar, tab bar, breadcrumb and scrollbars.
 
 ## What Lynx changes in your notes
 
