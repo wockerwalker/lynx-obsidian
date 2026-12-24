@@ -20,10 +20,16 @@ body:not(.is-mobile) .lynx-view.view-content {
   --lynx-line: color-mix(in srgb, var(--text-normal) 14%, transparent);
 }
 
-/* Tags on note rows and in the editor's tag line: between muted and faint */
+/* Tags and properties: between muted and faint. In dark mode, the tags on note rows
+   and in the editor's tag line are faint. */
 body {
-  --lynx-tag-color: color-mix(in srgb, var(--text-muted) 50%, var(--text-faint));
+  --lynx-property-color: color-mix(in srgb, var(--text-muted) 50%, var(--text-faint));
+  --lynx-tag-color: var(--lynx-property-color);
   --lynx-header-height: 44px; /* the list header, and the editor header beside it */
+}
+
+body.theme-dark {
+  --lynx-tag-color: var(--text-faint);
 }
 
 /* Divider under the window's tab bar, across both panes (desktop sidebar).
@@ -157,9 +163,10 @@ body:not(.is-mobile) .mod-sidedock .lynx-view::before {
 }
 
 /* Desktop: the same side spacing as the note list, 8px around the highlight
-   and 12px inside it */
+   and 12px inside it. Icons take 11: they carry blank space of their own, so
+   this lines them up by eye with the note titles. */
 body:not(.is-mobile) .lynx-nav {
-  --lynx-nav-inset: 12px;
+  --lynx-nav-inset: 11px;
   padding-left: 8px;
   padding-right: 8px;
 }
@@ -647,6 +654,13 @@ body {
   --workspace-background-translucent: color-mix(in srgb, var(--background-secondary) 50%, transparent);
 }
 
+/* Dark mode: a darker sidebar color, whether or not the window is translucent.
+   A translucent window gets a see-through black tint instead. */
+body.theme-dark {
+  --background-secondary: #0a0a0a;
+  --workspace-background-translucent: color-mix(in srgb, #000 60%, transparent);
+}
+
 body.is-translucent:not(.is-fullscreen) {
   --divider-color: var(--background-modifier-border);
 }
@@ -749,25 +763,85 @@ body.is-translucent:not(.is-fullscreen) {
 
 /* ---------- Editor: tags and links above the title ---------- */
 
-/* Properties hidden. The class is repeated on purpose: it adds the weight
+/* Tags & Properties: Hidden. The class is repeated on purpose: it adds the weight
    needed to beat Obsidian's own Live Preview "show properties" rule. */
 .lynx-hide-props .workspace-leaf-content[data-type="markdown"] .metadata-container.metadata-container {
   display: none;
 }
 
-/* Properties shown: Obsidian's own block, pared down to a quiet line each (icon and
-   value). Its heading goes, so a block left collapsed has to stay open. */
+/* Tags & Properties: Subtle. Obsidian's own block, pared down to a quiet line each
+   (icon and value). Its heading goes, so a block left collapsed has to stay open. */
 .lynx-props .workspace-leaf-content[data-type="markdown"] .metadata-container {
   --metadata-gap: 0;
   --metadata-divider-width: 0;
   --metadata-input-height: 24px;
   --metadata-input-font-size: var(--font-ui-small);
-  --metadata-input-text-color: var(--lynx-tag-color);
-  --metadata-input-padding: 4px 0; /* content starts at the column, as the tags do */
+  --metadata-input-text-color: var(--lynx-property-color);
+  --metadata-input-padding: 2px 0; /* starts at the column; values level with names */
   --icon-color: var(--text-faint); /* as in the sidebar */
   --icon-size: 14px;
+  margin: 0 0 18px; /* the title's own leading makes up the rest of the gap */
+  order: -1; /* in Reading view's header: after the line (-2), before the title */
+  /* What themes set to box or pad the block (see below) */
+  --metadata-background: transparent;
+  --metadata-border-width: 0;
+  --metadata-property-padding: 0;
+  --metadata-property-background: transparent;
+  --metadata-property-box-shadow: none;
+  --metadata-label-background: transparent;
+  --metadata-input-background: transparent;
+}
+
+/* Themes box, pad and shift this block. Subtle goes without: the variables above
+   cover themes that set those, and these rules the ones that style the boxes
+   directly. !important only where themes use it. */
+.lynx-props .workspace-leaf-content[data-type="markdown"] .metadata-container,
+.lynx-props .workspace-leaf-content[data-type="markdown"] .metadata-container :is(.metadata-content, .metadata-properties) {
+  padding: 0 !important;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.lynx-props .workspace-leaf-content[data-type="markdown"] .metadata-container :is(.metadata-content, .metadata-properties) {
+  width: auto !important;
+  margin: 0;
+  transform: none !important;
+}
+
+.lynx-props .workspace-leaf-content[data-type="markdown"] .metadata-container :is(.metadata-property, .metadata-property-key) {
+  margin: 0;
   padding: 0;
-  margin-bottom: 18px;
+}
+
+/* Obsidian's size and spacing for the property icons */
+.lynx-props .workspace-leaf-content[data-type="markdown"] .metadata-container .metadata-property-icon {
+  --icon-size: 14px;
+  --icon-stroke: inherit;
+}
+
+.lynx-props .workspace-leaf-content[data-type="markdown"] .metadata-container .metadata-property-icon::before {
+  display: block;
+}
+
+/* Obsidian's own 4px shift, which the columns here count on */
+.lynx-props:not(.is-mobile) .workspace-leaf-content[data-type="markdown"] .metadata-container {
+  transform: translateX(calc(var(--size-4-1) * -1 * var(--direction, 1)));
+}
+
+/* Faint lines set the properties apart from the tags above and the title below.
+   Drawn outside the block, so nothing in it moves. */
+.lynx-props .workspace-leaf-content[data-type="markdown"] .metadata-container::after {
+  content: "";
+  position: absolute;
+  inset: -8px -4px -8px 4px; /* the column, from a block shifted 4px left */
+  border-block: 1px solid var(--background-modifier-border);
+  pointer-events: none;
+}
+
+.is-mobile.lynx-props .workspace-leaf-content[data-type="markdown"] .metadata-container::after {
+  inset-inline: 0; /* phones don't shift it */
 }
 
 .lynx-props .metadata-container .metadata-properties-heading {
@@ -787,6 +861,12 @@ body.is-translucent:not(.is-fullscreen) {
   display: none;
 }
 
+/* Unfolded, a note with no properties keeps the block too, for its "Add property"
+   line. Obsidian hides an empty one; .show-properties leaves its own setting be. */
+.lynx-props .workspace-leaf-content[data-type="markdown"].lynx-props-open .show-properties .metadata-container.metadata-container[data-property-count="0"] {
+  display: block;
+}
+
 /* Icon and name in one column, value in the next. Kept to one line even where
    Obsidian would stack them. */
 .lynx-props .workspace-leaf-content[data-type="markdown"] .metadata-container .metadata-property {
@@ -800,9 +880,9 @@ body.is-translucent:not(.is-fullscreen) {
 }
 
 .lynx-props .metadata-container .metadata-property-key-input {
-  color: var(--lynx-tag-color);
+  color: var(--lynx-property-color);
   font-size: var(--font-ui-small);
-  padding-inline-start: 6px;
+  padding-inline-start: 4px; /* names start where the tags' do */
 }
 
 .lynx-props .workspace-leaf-content[data-type="markdown"] .metadata-container .metadata-property-value {
@@ -816,9 +896,20 @@ body.is-translucent:not(.is-fullscreen) {
 }
 
 .lynx-props .workspace-leaf-content[data-type="markdown"] .metadata-container .metadata-add-button {
-  margin-top: 2px;
-  color: var(--text-faint);
+  margin: 0;
+  height: var(--metadata-input-height); /* a row like the others */
+  /* Its "+" under the one for tags: this cancels the 4px Obsidian shifts the block left */
+  padding: 0;
+  padding-inline-start: var(--size-4-1);
+  gap: var(--size-2-2);
+  text-transform: none;
+  --icon-color: color-mix(in srgb, var(--text-faint) 50%, transparent); /* as .lynx-strip-add */
+  color: var(--icon-color);
   font-size: var(--font-ui-small);
+}
+
+.lynx-props .workspace-leaf-content[data-type="markdown"] .metadata-container .metadata-add-button:hover {
+  --icon-color: var(--text-normal);
 }
 
 /* The block takes the quiet line's place, above the title and under the tags */
@@ -827,12 +918,8 @@ body.is-translucent:not(.is-fullscreen) {
   flex-direction: column;
 }
 
-.lynx-props .workspace-leaf-content[data-type="markdown"] .metadata-container {
-  order: -1; /* after the line (-2), before the title */
-}
-
-.lynx-props .workspace-leaf-content[data-type="markdown"].lynx-props-open .lynx-strip:has(~ .metadata-container:not([data-property-count="0"])) {
-  margin-bottom: 14px; /* the block stands a little apart from the tags */
+.lynx-props .workspace-leaf-content[data-type="markdown"].lynx-props-open .lynx-strip:has(~ .metadata-container) {
+  margin-bottom: 16px; /* room for the line between them and the tags */
 }
 
 /* With "Backlinks in document" on, the editor is a grid of named rows: give both their
@@ -857,16 +944,24 @@ body.is-translucent:not(.is-fullscreen) {
   grid-row: text;
 }
 
-/* With a pointer, the two ways to add wait until it's over the line or the block.
-   Faded rather than removed, so nothing moves. Touch has no hover: always shown. */
+/* With a pointer and properties folded, the two ways to add wait until it's over the
+   line. Faded rather than removed, so nothing moves. Unfolded, and on touch (no
+   hover), they're always shown, as is "Add tag" on a note with no tags. */
 body.lynx-props:not(.is-mobile) :is(.lynx-strip-add, .metadata-add-button) {
   opacity: 0;
 }
 
 body.lynx-props:not(.is-mobile) .lynx-strip:is(:hover, :has(~ .metadata-container:hover)) .lynx-strip-add,
 body.lynx-props:not(.is-mobile) :is(.metadata-container:hover, .lynx-strip:hover ~ .metadata-container) .metadata-add-button,
-body.lynx-props:not(.is-mobile) .metadata-add-button:focus-visible {
+body.lynx-props:not(.is-mobile) .metadata-add-button:focus-visible,
+body.lynx-props:not(.is-mobile) .lynx-strip-add.is-untagged,
+body.lynx-props:not(.is-mobile) .lynx-props-open :is(.lynx-strip-add, .metadata-add-button) {
   opacity: 1;
+}
+
+/* Phones don't shift the block */
+.is-mobile.lynx-props .workspace-leaf-content[data-type="markdown"] .metadata-container .metadata-add-button {
+  padding-inline-start: 0;
 }
 
 /* Phones use the line's larger size throughout */
@@ -878,13 +973,6 @@ body.lynx-props:not(.is-mobile) .metadata-add-button:focus-visible {
   --metadata-input-font-size: var(--font-ui-medium);
 }
 
-.is-mobile.lynx-props .metadata-container .metadata-content {
-  transform: none;
-  width: auto;
-  padding: 0;
-  background: none;
-}
-
 .lynx-strip {
   order: -2; /* first, even when a snippet reorders the header */
   display: flex;
@@ -893,7 +981,7 @@ body.lynx-props:not(.is-mobile) .metadata-add-button:focus-visible {
   min-height: 24px;
   margin-bottom: 12px;
   font-size: var(--font-ui-small);
-  color: var(--lynx-tag-color);
+  color: var(--lynx-tag-color); /* a tag or count turns normal on hover */
   user-select: none;
   -webkit-user-select: none;
 }
@@ -935,8 +1023,11 @@ body.lynx-props:not(.is-mobile) .metadata-add-button:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 4px;
-  margin: 0 -4px;
+  /* Room around the icon in the hover highlight, the same height with or without
+     text. The margin cancels the side padding, so nothing moves for it. */
+  min-height: 24px;
+  padding: 2px 6px;
+  margin: 0 -6px;
   border-radius: var(--radius-s);
   cursor: var(--cursor);
   white-space: nowrap;
@@ -959,7 +1050,7 @@ body.lynx-props:not(.is-mobile) .metadata-add-button:focus-visible {
 }
 
 /* The add button: extra muted, and 13px from the last tag like tags are
-   from each other (its -4px margin cancels its 4px padding). */
+   from each other (the margin cancels the padding). */
 .lynx-strip-add {
   color: color-mix(in srgb, var(--text-faint) 50%, transparent);
 }
@@ -972,12 +1063,21 @@ body.lynx-props:not(.is-mobile) .metadata-add-button:focus-visible {
 }
 
 .lynx-strip-count {
+  color: var(--text-faint);
   font-variant-numeric: tabular-nums;
 }
 
-.lynx-strip :is(.lynx-strip-tag, .lynx-strip-add, .lynx-strip-count):hover {
-  color: var(--text-normal);
-  background: var(--background-modifier-hover);
+/* Not on touch, where :hover sticks to whatever appears under the last tap */
+@media (hover: hover) {
+  .lynx-strip :is(.lynx-strip-tag, .lynx-strip-add, .lynx-strip-count):hover {
+    color: var(--text-normal);
+    background: var(--background-modifier-hover);
+  }
+}
+
+/* The property count, or its add button, while properties are unfolded */
+.lynx-props-open .lynx-strip .lynx-strip-props {
+  color: var(--text-accent);
 }
 
 body:not(.is-mobile) .lynx-strip {

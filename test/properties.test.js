@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { TagIndex, PropertyIndex, propertyValues, renameKey, propertyCss, LynxView, obsidian } = require('./load');
+const { TagIndex, PropertyIndex, propertyValues, renameKey, propertyCss, NoteStrips, LynxView, obsidian } = require('./load');
 
 /** An index over notes given as {path: frontmatter}; editing `notes` and calling update re-reads them. */
 function indexOf(notes) {
@@ -71,4 +71,33 @@ test('property rules quote names safely, and mask in a custom icon', () => {
   assert.equal(propertyCss([], {}), '');
   assert.match(propertyCss(['a "b"'], {}), /\[data-property-key="a \\"b\\""\] \{ display: none/);
   assert.match(propertyCss([], { status: '<svg a="1"/>' }), /"status"\] \.metadata-property-icon svg \{[^}]*mask: url\("data:image\/svg\+xml,%3Csvg%20a%3D%221%22%2F%3E"\)/);
+});
+
+test('unfolding properties holds for every note', () => {
+  const settings = { editorTagsProps: 'subtle', editorPropsOpen: false };
+  const strips = new NoteStrips({ settings, saveSoon() {}, app: {} });
+  strips.refreshSoon = () => {};
+  strips.fill = () => {};
+  strips.collect = (file) => ({ tags: [], propCount: file.count, inCount: 0, outCount: 0 });
+  const viewOf = (path, count) => {
+    const classes = new Set();
+    const view = {
+      file: { path, count },
+      contentEl: { querySelector: () => null },
+      containerEl: { classList: { contains: (c) => classes.has(c), toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)) } },
+    };
+    strips.strips.set(view, { source: {}, preview: {}, sig: '' });
+    return view;
+  };
+  const isOpen = (view) => view.containerEl.classList.contains('lynx-props-open');
+  const show = (view) => { strips.render(view); return isOpen(view); };
+  const a = viewOf('a.md', 2), b = viewOf('b.md', 1), bare = viewOf('bare.md', 0);
+
+  strips.toggleProperties(a);
+  assert.deepEqual([show(a), show(b), show(bare)], [true, true, true]);
+  // A note without properties folds and unfolds them like any other.
+  strips.toggleProperties(bare);
+  assert.deepEqual([show(a), show(b), show(bare)], [false, false, false]);
+  strips.toggleProperties(bare);
+  assert.deepEqual([show(a), show(b), show(bare)], [true, true, true]);
 });

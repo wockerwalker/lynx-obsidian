@@ -9,7 +9,7 @@
 const obsidian = require('obsidian');
 const {
   Plugin, ItemView, PluginSettingTab, SuggestModal, Modal, Menu, Notice, Platform,
-  TFile, TFolder, MarkdownView, Keymap, getAllTags, getIcon, getLinkpath, setIcon, normalizePath, debounce,
+  TFile, TFolder, MarkdownView, Keymap, getAllTags, getIcon, getLinkpath, setIcon, normalizePath, debounce, requireApiVersion,
 } = obsidian;
 
 // ======================================================================
@@ -60,9 +60,9 @@ const DEFAULT_SETTINGS = {
   density: 'comfortable',
   sortOrder: 'modified-desc',
   // Editor
-  editorTags: true,      // tags above the note title
+  editorTagsProps: 'subtle', // see TAGS_PROPS_OPTIONS
   editorLinks: true,     // links count above the note title
-  editorProps: false,    // show Obsidian's properties block, restyled (hidden by default)
+  editorPropsOpen: false, // that block is unfolded, on every note that has properties
   // Interface: parts of Obsidian's own window (classes in INTERFACE_CLASSES)
   vaultSwitcherVisible: true,
   statusBarVisible: true,
@@ -91,6 +91,14 @@ const INTERFACE_CLASSES = {
   tabBarVisible: 'lynx-hide-tab-bar',
   breadcrumbVisible: 'lynx-hide-breadcrumb',
   scrollbarsVisible: 'lynx-hide-scrollbars',
+};
+
+// The note's tags and properties: on Lynx's line above the title, as Obsidian
+// draws them (Lynx leaves them alone), or not at all
+const TAGS_PROPS_OPTIONS = {
+  subtle: 'Subtle',
+  prominent: 'Prominent',
+  hidden: 'Hidden',
 };
 
 const SORT_OPTIONS = {
@@ -371,6 +379,11 @@ function isTagOrChild(tag, key) {
   return lower === key || lower.startsWith(`${key}/`);
 }
 
+/** Whether `tag` is one of the `hidden` ones, or nested under one. */
+function isHiddenTag(tag, hidden) {
+  return hidden.some((key) => isTagOrChild(tag, key));
+}
+
 /**
  * Where `tag` goes when tag `key` (and everything nested under it) becomes `newPath`:
  * the new path, '' when `newPath` is '' (deleting), or null if `tag` isn't affected.
@@ -524,6 +537,14 @@ class TagIndex {
 // Tags have their own section; the other two are Obsidian's plumbing rather than things to browse.
 const SKIPPED_PROPERTIES = new Set(['tags', 'tag', 'aliases', 'alias', 'cssclasses', 'cssclass']);
 
+/** The note's [name, value] properties that Lynx shows: not skipped above, not hidden. */
+function visibleProperties(app, file, hidden) {
+  return Object.entries(app.metadataCache.getFileCache(file)?.frontmatter || {}).filter(([name]) => {
+    const lower = name.toLowerCase();
+    return !SKIPPED_PROPERTIES.has(lower) && !hidden.includes(lower);
+  });
+}
+
 /** A property's values as display strings; links show as their alias or note name. */
 function propertyValues(value) {
   return [value].flat()
@@ -612,6 +633,11 @@ function sortFiles(files, sortOrder) {
   const stat = field === 'created' ? 'ctime' : 'mtime';
   return files.sort((a, b) =>
     field === 'title' ? m * collator.compare(a.basename, b.basename) : m * (a.stat[stat] - b.stat[stat]));
+}
+
+/** Obsidian 1.16 puts its own delete in the file menus; older versions have none. */
+function hasNativeDelete() {
+  return requireApiVersion('1.16.0');
 }
 
 /** The list's order: pinned files first, both halves keeping the sort order. */
@@ -873,31 +899,6 @@ class ConfirmModal extends Dialog {
     const ok = this.addButton(this.action, 'mod-warning', () => { this.close(); this.onConfirm(); });
     this.addButton('Cancel', '', () => this.close());
     window.setTimeout(() => ok.focus(), 0);
-  }
-}
-
-/** Pick a folder by typing part of its path. */
-class FolderPicker extends SuggestModal {
-  constructor(app, isHidden, onPick) {
-    super(app);
-    this.onPick = onPick;
-    this.folders = app.vault.getAllLoadedFiles()
-      .filter((f) => f instanceof TFolder && !isHidden(f.path))
-      .sort((a, b) => collator.compare(a.path, b.path));
-    this.setPlaceholder('Move to folder…');
-  }
-
-  getSuggestions(q) {
-    q = q.toLowerCase().trim();
-    return this.folders.filter((f) => f.path.toLowerCase().includes(q)).slice(0, 200);
-  }
-
-  renderSuggestion(folder, el) {
-    el.setText(folder.isRoot() ? 'Vault root' : folder.path);
-  }
-
-  onChooseSuggestion(folder) {
-    this.onPick(folder);
   }
 }
 
@@ -1222,9 +1223,9 @@ class TagPicker extends SuggestModal {
 
 /**
  * One quiet line above each Markdown note's title: its tags on the left,
- * links in and out on the right. Takes the place of the properties block
- * (unless the Properties setting is on). Drawn into both Live Preview and
- * Reading view, so switching modes finds it already there.
+ * links in and out on the right. When Tags & Properties is Subtle it takes the
+ * place of the properties block, which unfolds from the line. Drawn into both
+ * Live Preview and Reading view, so switching modes finds it already there.
  */
 class NoteStrips {
   constructor(plugin) {
@@ -1263,9 +1264,13 @@ class NoteStrips {
     workspace.onLayoutReady(() => this.refreshAll());
   }
 
+  /** Whether tags and properties are Lynx's to draw. */
+  get subtle() {
+    return this.plugin.settings.editorTagsProps === 'subtle';
+  }
+
   get enabled() {
-    const s = this.plugin.settings;
-    return s.editorTags || s.editorProps || s.editorLinks;
+    return this.subtle || this.plugin.settings.editorLinks;
   }
 
   markdownViews() {
@@ -1275,18 +1280,19 @@ class NoteStrips {
 
   /** Each window's body, pop-outs included (every window holds at least one leaf). */
   syncBody(on = true) {
-    const { editorProps, hiddenProperties, propertyIcons } = this.plugin.settings;
+    const { editorTagsProps, hiddenProperties, propertyIcons } = this.plugin.settings;
+    const subtle = on && this.subtle;
     const icons = {};
     for (const [name, id] of Object.entries(propertyIcons)) {
       const svg = getIcon(id);
       if (svg) icons[name] = new XMLSerializer().serializeToString(svg);
     }
-    const css = on ? propertyCss(hiddenProperties, icons) : '';
+    const css = subtle ? propertyCss(hiddenProperties, icons) : '';
     const docs = new Set();
     this.app.workspace.iterateAllLeaves((l) => docs.add(l.view.containerEl.doc));
     for (const doc of docs) {
-      doc.body.toggleClass('lynx-hide-props', on && !editorProps);
-      doc.body.toggleClass('lynx-props', on && editorProps);
+      doc.body.toggleClass('lynx-hide-props', on && editorTagsProps === 'hidden');
+      doc.body.toggleClass('lynx-props', subtle);
       this.styleProperties(doc, css);
     }
   }
@@ -1302,7 +1308,8 @@ class NoteStrips {
       this.sheets.set(doc, sheet);
       doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
     }
-    sheet.replaceSync(css);
+    if (sheet.lynxCss !== css) sheet.replaceSync(css); // replacing restyles the window
+    sheet.lynxCss = css;
   }
 
   refreshAll() {
@@ -1363,12 +1370,13 @@ class NoteStrips {
 
     const file = view.file;
     const data = this.collect(file);
-    const { editorTags, editorProps, editorLinks, tagIcons } = this.plugin.settings;
-    // Folded until asked for, and again for the next note.
-    const open = editorProps && st.openPath === file.path;
+    const { editorTagsProps, editorLinks, editorPropsOpen, tagIcons } = this.plugin.settings;
+    // Unfolded or folded is one choice for every note, those without properties too,
+    // so the add buttons hold their place.
+    const open = this.subtle && editorPropsOpen;
     view.containerEl.classList.toggle('lynx-props-open', open);
     const sig = JSON.stringify([file.path, data.tags, data.propCount, data.inCount, data.outCount, open,
-      tagIcons, editorTags, editorProps, editorLinks]);
+      tagIcons, editorTagsProps, editorLinks]);
     if (sig === st.sig) return;
     st.sig = sig;
     for (const el of [st.source, st.preview]) this.fill(el, view, data);
@@ -1383,12 +1391,9 @@ class NoteStrips {
   }
 
   collect(file) {
-    const { hiddenTags } = this.plugin.settings;
-    const tags = fileTags(this.app, file).filter((t) => !hiddenTags.some((key) => isTagOrChild(t, key)));
-    const { hiddenProperties } = this.plugin.settings;
-    const propCount = Object.keys(this.app.metadataCache.getFileCache(file)?.frontmatter || {})
-      .map((name) => name.toLowerCase())
-      .filter((name) => !SKIPPED_PROPERTIES.has(name) && !hiddenProperties.includes(name)).length;
+    const { hiddenTags, hiddenProperties } = this.plugin.settings;
+    const tags = fileTags(this.app, file).filter((t) => !isHiddenTag(t, hiddenTags));
+    const propCount = visibleProperties(this.app, file, hiddenProperties).length;
     const out = outgoingLinks(this.app, file);
     // A note linked both ways is listed (and counted) once, under Linked Notes.
     const linked = new Set(out.map((l) => l.file?.path));
@@ -1398,12 +1403,12 @@ class NoteStrips {
 
   fill(el, view, { tags, propCount, inCount, outCount }) {
     el.empty();
-    const { editorTags, editorProps, editorLinks } = this.plugin.settings;
+    const { editorLinks } = this.plugin.settings;
+    const { subtle } = this;
     const left = el.createDiv('lynx-strip-tags'); // kept when empty: it pushes the links right
-    if (editorTags) this.fillTags(left, view, tags);
+    if (subtle) this.fillTags(left, view, tags);
     const links = editorLinks && (inCount || outCount);
-    const right = (editorProps || links) && el.createDiv('lynx-strip-links');
-    if (editorProps) this.fillPropCount(right, view, propCount);
+    const right = (subtle || links) && el.createDiv('lynx-strip-links');
     if (links) {
       const label = [outCount && plural(outCount, 'linked note'), inCount && plural(inCount, 'backlinked note')].filter(Boolean).join(' · ');
       const b = right.createSpan({ cls: 'lynx-strip-count', attr: { 'aria-label': label } });
@@ -1411,28 +1416,26 @@ class NoteStrips {
       b.createSpan({ text: String(inCount + outCount) });
       b.addEventListener('click', (e) => this.linksMenu(e, view));
     }
+    if (subtle) this.fillPropCount(right, view, propCount);
     el.toggleClass('is-empty', !el.querySelector('.lynx-strip-tags > *, .lynx-strip-links'));
   }
 
-  /** How many properties the note has; a click unfolds them. With none, it only shows on hover, to add one. */
+  /** How many properties the note has; a click unfolds or folds them, on every note. */
   fillPropCount(right, view, count) {
-    const label = !count ? 'Add property' : count === 1 ? '1 property' : `${count} properties`;
-    const b = right.createSpan({ cls: count ? 'lynx-strip-count' : 'lynx-strip-add', attr: { 'aria-label': label } });
+    const open = view.containerEl.classList.contains('lynx-props-open');
+    const label = count === 1 ? '1 property' : count ? `${count} properties` : open ? 'Hide properties' : 'Show properties';
+    const b = right.createSpan({ cls: 'lynx-strip-count lynx-strip-props', attr: { 'aria-label': label } }); // -props: accented while unfolded
     setIcon(b, 'layout-list');
     if (count) b.createSpan({ text: String(count) });
-    b.addEventListener('click', () => this.toggleProperties(view, count));
+    b.addEventListener('click', () => this.toggleProperties(view));
   }
 
-  toggleProperties(view, count) {
-    const st = this.strips.get(view);
-    const open = st.openPath !== view.file.path;
-    st.openPath = open ? view.file.path : null;
+  toggleProperties(view) {
+    const { settings } = this.plugin;
+    settings.editorPropsOpen = !settings.editorPropsOpen;
+    this.plugin.saveSoon();
     this.render(view);
-    // Obsidian draws no block for a note without properties until one is added.
-    if (open && !count) {
-      this.app.workspace.setActiveLeaf(view.leaf, { focus: true });
-      this.app.commands.executeCommandById('markdown:add-metadata-property'); // undocumented
-    }
+    this.refreshSoon(); // other open notes follow
   }
 
   fillTags(left, view, tags) {
@@ -1453,7 +1456,10 @@ class NoteStrips {
     });
     const add = left.createSpan({ cls: 'lynx-strip-add', attr: { 'aria-label': 'Add tag' } });
     setIcon(add, 'plus');
-    if (!tags.length) add.createSpan({ text: 'Add tag' });
+    if (!tags.length) {
+      add.addClass('is-untagged'); // shown without hovering (see styles.css)
+      add.createSpan({ text: 'Add tag' });
+    }
     add.addEventListener('click', () => {
       new TagPicker(this.app, fileTags(this.app, file), (t) => addTagTo(this.app, [file], t, true)).open();
     });
@@ -1831,7 +1837,7 @@ class LynxView extends ItemView {
   }
 
   isTagHidden(tag) {
-    return this.s.hiddenTags.some((key) => isTagOrChild(tag, key));
+    return isHiddenTag(tag, this.s.hiddenTags);
   }
 
   /** A tag node's child tags that aren't hidden. */
@@ -2092,13 +2098,13 @@ class LynxView extends ItemView {
     addMenuItem(menu, `Open ${plural(files.length, 'file')} in new tabs`, 'copy-plus', async () => {
       for (const f of files) await this.app.workspace.getLeaf('tab').openFile(f);
     });
-    addMenuItem(menu, 'Move to…', 'folder-input',
-      () => new FolderPicker(this.app, (p) => this.plugin.isHidden(p), (folder) => this.moveFiles(files, folder)).open());
     this.addPinItem(menu, files);
     menu.addSeparator();
-    menu.addItem((i) => i.setTitle(`Delete ${plural(files.length, 'file')}`).setIcon('trash-2').setWarning(true)
-      .onClick(() => this.confirmDelete(files)));
-    menu.addSeparator();
+    if (!hasNativeDelete()) {
+      menu.addItem((i) => i.setTitle(`Delete ${plural(files.length, 'file')}`).setIcon('trash-2').setWarning(true)
+        .onClick(() => this.confirmDelete(files)));
+      menu.addSeparator();
+    }
     this.app.workspace.trigger('files-menu', menu, files, 'file-explorer-context-menu', null);
     menu.showAtMouseEvent(e);
   }
@@ -2121,11 +2127,7 @@ class LynxView extends ItemView {
       addMenuItem(menu, 'New note', 'square-pen', () => this.createNote(folder));
       addMenuItem(menu, 'New folder', 'folder-plus', () => this.promptNewFolder(folder));
       addMenuItem(menu, 'Rename…', 'pencil', () => this.promptRenameFolder(folder));
-      addMenuItem(menu, 'Icon…', 'image', () => new IconPicker(this.app, this.s.folderIcons[folder.path], (id) => {
-        if (id) this.s.folderIcons[folder.path] = id;
-        else delete this.s.folderIcons[folder.path];
-        this.plugin.applySettings();
-      }).open());
+      addMenuItem(menu, 'Icon…', 'image', () => this.pickIcon('folderIcons', folder.path));
       addMenuItem(menu, 'Hide…', 'eye-off', () => this.confirmHideFolder(folder));
     });
   }
@@ -2134,11 +2136,7 @@ class LynxView extends ItemView {
     const menu = new Menu();
     addMenuItem(menu, 'New note', 'square-pen', () => this.createNote(null, node.path));
     addMenuItem(menu, 'Rename…', 'pencil', () => this.promptRenameTag(node));
-    addMenuItem(menu, 'Icon…', 'image', () => new IconPicker(this.app, this.s.tagIcons[node.key], (id) => {
-      if (id) this.s.tagIcons[node.key] = id;
-      else delete this.s.tagIcons[node.key];
-      this.plugin.applySettings();
-    }).open());
+    addMenuItem(menu, 'Icon…', 'image', () => this.pickIcon('tagIcons', node.key));
     addMenuItem(menu, 'Hide…', 'eye-off', () => this.confirmHide(`#${node.path}`, 'this tag and the tags nested under it', 'hiddenTags', node.key));
     menu.addSeparator();
     menu.addItem((i) => i.setTitle('Delete…').setIcon('trash-2').setWarning(true).onClick(() => this.confirmDeleteTag(node)));
@@ -2148,13 +2146,18 @@ class LynxView extends ItemView {
   propertyMenu(e, node) {
     const menu = new Menu();
     addMenuItem(menu, 'Rename…', 'pencil', () => this.promptRenameProperty(node));
-    addMenuItem(menu, 'Icon…', 'image', () => new IconPicker(this.app, this.s.propertyIcons[node.key], (id) => {
-      if (id) this.s.propertyIcons[node.key] = id;
-      else delete this.s.propertyIcons[node.key];
-      this.plugin.applySettings();
-    }).open());
+    addMenuItem(menu, 'Icon…', 'image', () => this.pickIcon('propertyIcons', node.key));
     addMenuItem(menu, 'Hide…', 'eye-off', () => this.confirmHide(node.name, 'this property', 'hiddenProperties', node.key));
     menu.showAtMouseEvent(e);
+  }
+
+  /** Choose the icon kept under `key` in an icon setting, or clear it. */
+  pickIcon(setting, key) {
+    new IconPicker(this.app, this.s[setting][key], (id) => {
+      if (id) this.s[setting][key] = id;
+      else delete this.s[setting][key];
+      this.plugin.applySettings();
+    }).open();
   }
 
   /** Hide a tag or property: it goes from the sidebar and note rows, and the notes stay. */
@@ -2418,13 +2421,17 @@ class LynxView extends ItemView {
       if (property === key) {
         const selected = value === undefined ? next : `${next}\n${value}`;
         s.selection = { type: 'property', key: selected };
-        // Keep the selection while the index catches up, as with tags.
-        this.pendingTagKey = selected;
-        window.setTimeout(() => { if (this.pendingTagKey === selected) this.pendingTagKey = null; }, 5000);
+        this.holdSelection(selected);
       }
     }
     await this.plugin.applySettings();
     new Notice(`Renamed ${node.name} to ${name} in ${plural(changed, 'note')}.${skipped ? ` Skipped ${skipped}.` : ''}`);
+  }
+
+  /** Keep a just-renamed tag or property selected while the index catches up. */
+  holdSelection(key) {
+    this.pendingTagKey = key;
+    window.setTimeout(() => { if (this.pendingTagKey === key) this.pendingTagKey = null; }, 5000);
   }
 
   promptRenameTag(node) {
@@ -2465,8 +2472,7 @@ class LynxView extends ItemView {
     if (nextSel) {
       s.selection = { type: 'tag', key: nextSel };
       // The index catches up as Obsidian re-reads the notes; keep this selection meanwhile.
-      this.pendingTagKey = nextSel;
-      window.setTimeout(() => { if (this.pendingTagKey === nextSel) this.pendingTagKey = null; }, 5000);
+      this.holdSelection(nextSel);
     }
     await this.plugin.applySettings();
 
@@ -2659,8 +2665,9 @@ class LynxView extends ItemView {
       else {
         this.clearPicked();
         const pin = (menu) => this.addPinItem(menu, [file]);
-        this.showFileMenu(e, file, pin, (menu) => menu.addItem((i) => i.setTitle('Delete').setIcon('trash-2')
-          .setWarning(true).onClick(() => this.confirmDelete([file]))));
+        const remove = (menu) => menu.addItem((i) => i.setTitle('Delete').setIcon('trash-2')
+          .setWarning(true).onClick(() => this.confirmDelete([file])));
+        this.showFileMenu(e, file, pin, hasNativeDelete() ? null : remove);
       }
     });
     row.addEventListener('dragstart', (e) => {
@@ -2731,7 +2738,7 @@ class LynxView extends ItemView {
       span.createSpan({ text: 'Pinned' });
     }
     const tags = this.s.showNavTags
-      ? fileTags(this.app, file).filter((t) => !this.isTagHidden(t.toLowerCase())) : [];
+      ? fileTags(this.app, file).filter((t) => !this.isTagHidden(t)) : [];
     tags.forEach((t) => {
       const span = el.createSpan('lynx-row-tag');
       setIcon(span.createSpan('lynx-row-tag-icon'), this.s.tagIcons[t.toLowerCase()] || DEFAULT_TAG_ICON);
@@ -2739,14 +2746,11 @@ class LynxView extends ItemView {
     });
     if (!this.s.showProperties) return;
     // After the tags, on the same line, so rows keep their height.
-    const frontmatter = this.app.metadataCache.getFileCache(file)?.frontmatter;
-    for (const [property, value] of Object.entries(frontmatter || {})) {
-      const lower = property.toLowerCase();
-      const off = SKIPPED_PROPERTIES.has(lower) || this.s.hiddenProperties.includes(lower);
-      const values = off ? [] : propertyValues(value);
+    for (const [property, value] of visibleProperties(this.app, file, this.s.hiddenProperties)) {
+      const values = propertyValues(value);
       if (!values.length) continue;
       const span = el.createSpan({ cls: 'lynx-row-tag is-property', attr: { 'aria-label': property } });
-      setIcon(span.createSpan('lynx-row-tag-icon'), propertyIcon(this.app, property, this.s.propertyIcons[lower]));
+      setIcon(span.createSpan('lynx-row-tag-icon'), propertyIcon(this.app, property, this.s.propertyIcons[property.toLowerCase()]));
       span.createSpan({ text: values.join(', ') });
     }
   }
@@ -3021,8 +3025,7 @@ class LynxSettingTab extends PluginSettingTab {
         type: 'group',
         heading: 'Editor',
         items: [
-          toggle('Tags', 'editorTags'),
-          toggle('Properties', 'editorProps'),
+          dropdown('Tags & Properties', 'editorTagsProps', TAGS_PROPS_OPTIONS),
           toggle('Links', 'editorLinks'),
         ],
       },
@@ -3169,6 +3172,9 @@ module.exports = class LynxPlugin extends Plugin {
     const settings = structuredClone(DEFAULT_SETTINGS);
     // Only known keys, so retired settings drop out of data.json on next save.
     for (const key of Object.keys(settings)) if (key in data) settings[key] = data[key];
+    // Once two switches, Tags and Properties: with both off, keep them out of sight.
+    if (!('editorTagsProps' in data) && data.editorTags === false && !data.editorProps) settings.editorTagsProps = 'hidden';
+    if (!(settings.editorTagsProps in TAGS_PROPS_OPTIONS)) settings.editorTagsProps = DEFAULT_SETTINGS.editorTagsProps;
     this.settings = settings;
   }
 

@@ -82,7 +82,7 @@ No hotkeys are set by default. You can add your own under **Settings → Hotkeys
 
 - **Navigation:** show or hide Search, Folders, Tags and Properties.
 - **Notes list:** density and sort order.
-- **Editor:** show or hide tags, properties and links.
+- **Editor:** choose how tags and properties appear, and show or hide links.
 - **Interface:** show or hide the vault switcher, status bar, tab bar, breadcrumb and scrollbars.
 - **Advanced:** hidden folders, tags and properties. It appears once you've hidden something.
 
