@@ -8,6 +8,12 @@
   height: 100%;
 }
 
+/* Desktop: themes pad every sidebar pane. Lynx's rows bring their own spacing,
+   so it stays edge to edge whatever selector a theme uses. */
+body:not(.is-mobile) .lynx-view.view-content {
+  padding: 0 !important;
+}
+
 /* One strength for every divider, mixed from the text color: the theme's
    border color is too faint on a single-tone or translucent sidebar. */
 .lynx-view {
@@ -17,6 +23,7 @@
 /* Tags on note rows and in the editor's tag line: between muted and faint */
 body {
   --lynx-tag-color: color-mix(in srgb, var(--text-muted) 50%, var(--text-faint));
+  --lynx-header-height: 44px; /* the list header, and the editor header beside it */
 }
 
 /* Divider under the window's tab bar, across both panes (desktop sidebar).
@@ -172,7 +179,7 @@ body:not(.is-mobile) .lynx-nav-item {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 44px;
+  min-height: var(--lynx-header-height);
   padding: 6px 10px 6px 20px;
   box-sizing: border-box;
   position: relative;
@@ -181,7 +188,7 @@ body:not(.is-mobile) .lynx-nav-item {
 /* Desktop: exactly as tall as the folder pane's first row, so their lines meet,
    even where a theme pads the button enough to stretch it. */
 body:not(.is-mobile) .lynx-list-header {
-  height: 44px;
+  height: var(--lynx-header-height);
 }
 
 /* As wide as a selected note's highlight */
@@ -788,6 +795,14 @@ body.is-translucent:not(.is-fullscreen) {
   grid-row: span 1 / title;
 }
 
+/* Some themes size each block of a readable-width note, not the column around
+   them. These are their variables; without them the line stays as it was. */
+.is-readable-line-width .cm-sizer > .lynx-strip {
+  width: var(--line-width, 100%);
+  max-width: var(--max-width, 100%);
+  margin-inline: var(--content-margin, auto);
+}
+
 .lynx-strip-tags {
   flex: 1;
   min-width: 0;
@@ -886,13 +901,6 @@ body:not(.is-phone) .lynx-settings .setting-item .setting-item-info {
 
 /* ---------- Themes that float the vault bar over the sidebar ---------- */
 
-/* Some themes also pad every sidebar pane, to inset it and to clear
-   the bar. Lynx's rows bring their own spacing, so it stays edge to edge; the long
-   selector outweighs theirs. */
-body:not(.is-mobile) .mod-sidedock .workspace-leaf-content[data-type="lynx-view"] > .view-content.lynx-view {
-  padding: 0;
-}
-
 /* watchSidebar() in main.js adds .lynx-under-bar and sets --lynx-room, the height
    the bar covers. Lynx runs under the bar and leaves that much free at the end of
    each pane. */
@@ -929,11 +937,11 @@ body.lynx-hide-vault-switcher:not(.is-mobile) .workspace-split.mod-primary-split
 /* Everything still scrolls. The pseudo-element rule covers engines without scrollbar-width. */
 body.lynx-hide-scrollbars,
 body.lynx-hide-scrollbars * {
-  scrollbar-width: none;
+  scrollbar-width: none !important;
 }
 
 body.lynx-hide-scrollbars ::-webkit-scrollbar {
-  display: none;
+  display: none !important;
 }
 
 /* Main area only; sidebar tabs stay. The padding keeps the note's header
@@ -959,7 +967,7 @@ body:not(.is-mobile) .mod-root .workspace-tabs.mod-top .view-header {
 /* With the tab bar showing, the header sits beside Lynx's list header, so it
    takes that header's height (.lynx-list-header). */
 body:not(.is-mobile):not(.lynx-hide-tab-bar) .mod-root .workspace-tabs.mod-top .view-header {
-  height: 44px;
+  height: var(--lynx-header-height);
 }
 
 /* ---------- Breadcrumb hidden (desktop) ---------- */
@@ -982,6 +990,8 @@ body.lynx-hide-breadcrumb.lynx-hide-tab-bar.show-view-header:not(.is-mobile) .mo
    the header shows it where the breadcrumb was. */
 body.lynx-hide-breadcrumb:not(.is-mobile) .mod-root .workspace-leaf-content[data-type="markdown"] .view-header-title-container {
   display: flex;
+  /* Some themes hide the whole container until the bar is hovered */
+  opacity: 1 !important;
 }
 
 body.lynx-hide-breadcrumb:not(.is-mobile) .mod-root .workspace-leaf-content[data-type="markdown"] .view-header-title-parent {
