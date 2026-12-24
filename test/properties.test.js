@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { TagIndex, PropertyIndex, propertyValues, renameKey, LynxView, obsidian } = require('./load');
+const { TagIndex, PropertyIndex, propertyValues, renameKey, propertyCss, LynxView, obsidian } = require('./load');
 
 /** An index over notes given as {path: frontmatter}; editing `notes` and calling update re-reads them. */
 function indexOf(notes) {
@@ -65,4 +65,10 @@ test('renameKey keeps the order and value, and never overwrites another property
   assert.equal(renameKey(fm, 'missing', 'x'), false);
   assert.equal(renameKey(fm, 'kind', 'kind'), true);
   assert.deepEqual(Object.keys(fm), ['a', 'kind', 'b']);
+});
+
+test('property rules quote names safely, and mask in a custom icon', () => {
+  assert.equal(propertyCss([], {}), '');
+  assert.match(propertyCss(['a "b"'], {}), /\[data-property-key="a \\"b\\""\] \{ display: none/);
+  assert.match(propertyCss([], { status: '<svg a="1"/>' }), /"status"\] \.metadata-property-icon svg \{[^}]*mask: url\("data:image\/svg\+xml,%3Csvg%20a%3D%221%22%2F%3E"\)/);
 });

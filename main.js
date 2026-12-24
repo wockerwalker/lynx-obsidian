@@ -9,7 +9,7 @@
 const obsidian = require('obsidian');
 const {
   Plugin, ItemView, PluginSettingTab, SuggestModal, Modal, Menu, Notice, Platform,
-  TFile, TFolder, MarkdownView, Keymap, getAllTags, getLinkpath, setIcon, normalizePath, debounce,
+  TFile, TFolder, MarkdownView, Keymap, getAllTags, getIcon, getLinkpath, setIcon, normalizePath, debounce,
 } = obsidian;
 
 // ======================================================================
@@ -31,11 +31,11 @@ const MAX_THUMBNAILS = 400;   // shrunken thumbnails kept in memory (~10 KB each
 // so the JS height math and the stylesheet can't drift apart.
 const G = Platform.isPhone
   ? {
-    pad: 13, compactPad: 9, gap: 5, border: 1, maxThumb: 84, groupH: 40,
+    pad: 13, compactPad: 9, gap: 5, border: 1, maxThumb: 84,
     titleSize: 15, titleLH: 20, previewSize: 13, previewLH: 18, tagsSize: 12, tagsH: 16, tagIcon: 13,
   }
   : {
-    pad: 12, compactPad: 7, gap: 3, border: 1, maxThumb: 72, groupH: 34,
+    pad: 12, compactPad: 7, gap: 3, border: 1, maxThumb: 72,
     titleSize: 13, titleLH: 18, previewSize: 12, previewLH: 17, tagsSize: 11, tagsH: 16, tagIcon: 12,
   };
 
@@ -59,11 +59,10 @@ const DEFAULT_SETTINGS = {
   // Notes list
   density: 'comfortable',
   sortOrder: 'modified-desc',
-  groupBy: 'none',
   // Editor
   editorTags: true,      // tags above the note title
   editorLinks: true,     // links count above the note title
-  editorProps: false,    // show the properties block (hidden by default)
+  editorProps: false,    // show Obsidian's properties block, restyled (hidden by default)
   // Interface: parts of Obsidian's own window (classes in INTERFACE_CLASSES)
   vaultSwitcherVisible: true,
   statusBarVisible: true,
@@ -103,14 +102,12 @@ const SORT_OPTIONS = {
   'title-desc': 'Title (Z–A)',
 };
 
-const GROUP_OPTIONS = { none: 'None', date: 'Date', folder: 'Folder' };
 
 // ======================================================================
 // Small helpers
 // ======================================================================
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-const DAY = 86400000;
 
 /** Get from a Map and mark as most recently used (Maps keep insertion order). */
 function lruGet(map, key) {
@@ -282,17 +279,17 @@ function thumbnailFor(app, file) {
 }
 
 /**
- * Drop whole items off the end of a row's tag line until it and a '···' fit. An item too
- * long to fit even alone is kept and clipped. Safe to run again when the width changes.
+ * Rules for the note's properties block: hidden properties are taken out, and one with an
+ * icon set in Lynx wears it (`icons` maps lowercased names to SVG markup, used as a mask).
  */
-function fitRowTags(el) {
-  el.querySelector('.lynx-row-more')?.remove();
-  const items = Array.from(el.querySelectorAll('.lynx-row-tag'));
-  for (const item of items) item.classList.remove('is-overflowed', 'is-clipped');
-  if (!el.clientWidth || el.scrollWidth <= el.clientWidth) return; // not laid out, or all fits
-  el.createSpan({ cls: 'lynx-row-more', text: '···' });
-  for (let i = items.length - 1; i > 0 && el.scrollWidth > el.clientWidth; i--) items[i].classList.add('is-overflowed');
-  if (el.scrollWidth > el.clientWidth) items[0].classList.add('is-clipped');
+function propertyCss(hidden, icons) {
+  const row = (name) => `.lynx-props .metadata-container .metadata-property[data-property-key="${name.replace(/["\\]/g, '\\$&')}"]`;
+  const masks = Object.entries(icons).map(([name, svg]) => {
+    const icon = `${row(name)} .metadata-property-icon svg`;
+    return `${icon} { background-color: currentColor; mask: url("data:image/svg+xml,${encodeURIComponent(svg)}") center / contain no-repeat; }\n`
+      + `${icon} > * { visibility: hidden; }`;
+  });
+  return [...hidden.map((name) => `${row(name)} { display: none !important; }`), ...masks].join('\n');
 }
 
 // ======================================================================
@@ -608,42 +605,6 @@ function rowGeometry(settings) {
   };
 }
 
-/**
- * Returns a function mapping a timestamp to its date bucket {key, label, rank}
- * (larger rank = newer). Boundaries are computed once per list, and month/year
- * buckets are memoized, so grouping costs a few comparisons per note.
- */
-function makeDateGrouper(now = new Date()) {
-  const thisYear = now.getFullYear();
-  const today = new Date(thisYear, now.getMonth(), now.getDate()).getTime();
-  const fixed = [
-    { min: today, key: 'today', label: 'Today' },
-    { min: today - DAY, key: 'yesterday', label: 'Yesterday' },
-    { min: today - 7 * DAY, key: '7d', label: 'Previous 7 days' },
-    { min: today - 30 * DAY, key: '30d', label: 'Previous 30 days' },
-  ].map((b) => ({ ...b, rank: b.min }));
-  const monthStarts = Array.from({ length: 12 }, (_, m) => new Date(thisYear, m, 1).getTime());
-  const memo = new Map();
-  return (ts) => {
-    for (const b of fixed) if (ts >= b.min) return b;
-    let k;
-    if (ts >= monthStarts[0]) {
-      let m = 11;
-      while (ts < monthStarts[m]) m--;
-      k = `m${m}`;
-      if (!memo.has(k)) {
-        const label = new Date(monthStarts[m]).toLocaleString(undefined, { month: 'long' });
-        memo.set(k, { key: k, label, rank: monthStarts[m] });
-      }
-    } else {
-      const y = new Date(ts).getFullYear();
-      k = `y${y}`;
-      if (!memo.has(k)) memo.set(k, { key: k, label: String(y), rank: new Date(y, 0, 1).getTime() });
-    }
-    return memo.get(k);
-  };
-}
-
 /** Sort files in place by a SORT_OPTIONS key. */
 function sortFiles(files, sortOrder) {
   const [field, dir] = sortOrder.split('-');
@@ -653,56 +614,9 @@ function sortFiles(files, sortOrder) {
     field === 'title' ? m * collator.compare(a.basename, b.basename) : m * (a.stat[stat] - b.stat[stat]));
 }
 
-/**
- * List entries with pinned files first, above any group headers. Both halves
- * keep the sort order; only the rest is grouped.
- */
-function buildEntries(files, groupBy, sortOrder, pinned) {
-  const top = files.filter((f) => pinned.has(f.path));
-  return [
-    ...top.map((file) => ({ kind: 'file', key: file.path, file })),
-    ...groupEntries(files.filter((f) => !pinned.has(f.path)), groupBy, sortOrder),
-  ];
-}
-
-/**
- * Turn a sorted file list into list entries, optionally with group headers.
- * Files keep their sort order inside each group.
- */
-function groupEntries(files, groupBy, sortOrder) {
-  const plain = () => files.map((file) => ({ kind: 'file', key: file.path, file }));
-  if (groupBy === 'none' || !files.length) return plain();
-
-  const [field, dir] = sortOrder.split('-');
-  const dateGroup = makeDateGrouper();
-  const groups = new Map();
-  for (const file of files) {
-    let g;
-    if (groupBy === 'date') {
-      g = dateGroup(field === 'created' ? file.stat.ctime : file.stat.mtime);
-    } else {
-      const p = file.parent?.path ?? '/';
-      g = { key: p, label: p === '/' ? 'Vault root' : p, rank: p };
-    }
-    if (!groups.has(g.key)) groups.set(g.key, { ...g, files: [] });
-    groups.get(g.key).files.push(file);
-  }
-
-  const list = [...groups.values()];
-  if (groupBy === 'date') {
-    const oldestFirst = field !== 'title' && dir === 'asc';
-    list.sort((a, b) => (oldestFirst ? a.rank - b.rank : b.rank - a.rank));
-  } else {
-    if (list.length === 1) return plain(); // one folder: a header adds nothing
-    list.sort((a, b) => collator.compare(a.rank, b.rank));
-  }
-
-  const entries = [];
-  for (const g of list) {
-    entries.push({ kind: 'group', key: `group:${g.key}`, label: g.label });
-    for (const file of g.files) entries.push({ kind: 'file', key: file.path, file });
-  }
-  return entries;
+/** The list's order: pinned files first, both halves keeping the sort order. */
+function pinnedFirst(files, pinned) {
+  return [...files.filter((f) => pinned.has(f.path)), ...files.filter((f) => !pinned.has(f.path))];
 }
 
 // ======================================================================
@@ -1317,6 +1231,7 @@ class NoteStrips {
     this.plugin = plugin;
     this.app = plugin.app;
     this.strips = new WeakMap();     // MarkdownView -> { source, preview, sig }
+    this.sheets = new WeakMap();     // document -> the stylesheet for hidden and re-iconed properties
     this.refreshSoon = debounce(() => this.refreshAll(), 150, true);
   }
 
@@ -1350,7 +1265,7 @@ class NoteStrips {
 
   get enabled() {
     const s = this.plugin.settings;
-    return s.editorTags || s.editorLinks;
+    return s.editorTags || s.editorProps || s.editorLinks;
   }
 
   markdownViews() {
@@ -1359,8 +1274,35 @@ class NoteStrips {
   }
 
   /** Each window's body, pop-outs included (every window holds at least one leaf). */
-  syncBody(hide = !this.plugin.settings.editorProps) {
-    this.app.workspace.iterateAllLeaves((l) => l.view.containerEl.doc.body.toggleClass('lynx-hide-props', hide));
+  syncBody(on = true) {
+    const { editorProps, hiddenProperties, propertyIcons } = this.plugin.settings;
+    const icons = {};
+    for (const [name, id] of Object.entries(propertyIcons)) {
+      const svg = getIcon(id);
+      if (svg) icons[name] = new XMLSerializer().serializeToString(svg);
+    }
+    const css = on ? propertyCss(hiddenProperties, icons) : '';
+    const docs = new Set();
+    this.app.workspace.iterateAllLeaves((l) => docs.add(l.view.containerEl.doc));
+    for (const doc of docs) {
+      doc.body.toggleClass('lynx-hide-props', on && !editorProps);
+      doc.body.toggleClass('lynx-props', on && editorProps);
+      this.styleProperties(doc, css);
+    }
+  }
+
+  /**
+   * Per-property rules (see propertyCss). The names are only known at run time, so they
+   * can't be in styles.css, and a stylesheet (unlike changes to rows) survives redraws.
+   */
+  styleProperties(doc, css) {
+    let sheet = this.sheets.get(doc);
+    if (!sheet) {
+      sheet = new doc.defaultView.CSSStyleSheet(); // each window needs its own
+      this.sheets.set(doc, sheet);
+      doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
+    }
+    sheet.replaceSync(css);
   }
 
   refreshAll() {
@@ -1392,6 +1334,7 @@ class NoteStrips {
   }
 
   detach(view) {
+    view.containerEl.classList.remove('lynx-props-open');
     const st = this.strips.get(view);
     if (!st) return;
     st.source.remove();
@@ -1400,7 +1343,7 @@ class NoteStrips {
   }
 
   detachAll() {
-    this.syncBody(false);
+    this.syncBody(false); // empties the stylesheets too
     for (const view of this.markdownViews()) this.detach(view);
   }
 
@@ -1420,8 +1363,12 @@ class NoteStrips {
 
     const file = view.file;
     const data = this.collect(file);
-    const { editorTags, editorLinks, tagIcons } = this.plugin.settings;
-    const sig = JSON.stringify([file.path, data.tags, data.inCount, data.outCount, tagIcons, editorTags, editorLinks]);
+    const { editorTags, editorProps, editorLinks, tagIcons } = this.plugin.settings;
+    // Folded until asked for, and again for the next note.
+    const open = editorProps && st.openPath === file.path;
+    view.containerEl.classList.toggle('lynx-props-open', open);
+    const sig = JSON.stringify([file.path, data.tags, data.propCount, data.inCount, data.outCount, open,
+      tagIcons, editorTags, editorProps, editorLinks]);
     if (sig === st.sig) return;
     st.sig = sig;
     for (const el of [st.source, st.preview]) this.fill(el, view, data);
@@ -1436,21 +1383,28 @@ class NoteStrips {
   }
 
   collect(file) {
-    const tags = fileTags(this.app, file);
+    const { hiddenTags } = this.plugin.settings;
+    const tags = fileTags(this.app, file).filter((t) => !hiddenTags.some((key) => isTagOrChild(t, key)));
+    const { hiddenProperties } = this.plugin.settings;
+    const propCount = Object.keys(this.app.metadataCache.getFileCache(file)?.frontmatter || {})
+      .map((name) => name.toLowerCase())
+      .filter((name) => !SKIPPED_PROPERTIES.has(name) && !hiddenProperties.includes(name)).length;
     const out = outgoingLinks(this.app, file);
     // A note linked both ways is listed (and counted) once, under Linked Notes.
     const linked = new Set(out.map((l) => l.file?.path));
     const inPaths = incomingPaths(this.app.metadataCache.resolvedLinks, file.path).filter((p) => !linked.has(p));
-    return { tags, inPaths, out, inCount: inPaths.length, outCount: out.length };
+    return { tags, propCount, inPaths, out, inCount: inPaths.length, outCount: out.length };
   }
 
-  fill(el, view, { tags, inCount, outCount }) {
+  fill(el, view, { tags, propCount, inCount, outCount }) {
     el.empty();
-    const { editorTags, editorLinks } = this.plugin.settings;
+    const { editorTags, editorProps, editorLinks } = this.plugin.settings;
     const left = el.createDiv('lynx-strip-tags'); // kept when empty: it pushes the links right
     if (editorTags) this.fillTags(left, view, tags);
-    if (editorLinks && (inCount || outCount)) {
-      const right = el.createDiv('lynx-strip-links');
+    const links = editorLinks && (inCount || outCount);
+    const right = (editorProps || links) && el.createDiv('lynx-strip-links');
+    if (editorProps) this.fillPropCount(right, view, propCount);
+    if (links) {
       const label = [outCount && plural(outCount, 'linked note'), inCount && plural(inCount, 'backlinked note')].filter(Boolean).join(' · ');
       const b = right.createSpan({ cls: 'lynx-strip-count', attr: { 'aria-label': label } });
       setIcon(b, 'link');
@@ -1458,6 +1412,27 @@ class NoteStrips {
       b.addEventListener('click', (e) => this.linksMenu(e, view));
     }
     el.toggleClass('is-empty', !el.querySelector('.lynx-strip-tags > *, .lynx-strip-links'));
+  }
+
+  /** How many properties the note has; a click unfolds them. With none, it only shows on hover, to add one. */
+  fillPropCount(right, view, count) {
+    const label = !count ? 'Add property' : count === 1 ? '1 property' : `${count} properties`;
+    const b = right.createSpan({ cls: count ? 'lynx-strip-count' : 'lynx-strip-add', attr: { 'aria-label': label } });
+    setIcon(b, 'layout-list');
+    if (count) b.createSpan({ text: String(count) });
+    b.addEventListener('click', () => this.toggleProperties(view, count));
+  }
+
+  toggleProperties(view, count) {
+    const st = this.strips.get(view);
+    const open = st.openPath !== view.file.path;
+    st.openPath = open ? view.file.path : null;
+    this.render(view);
+    // Obsidian draws no block for a note without properties until one is added.
+    if (open && !count) {
+      this.app.workspace.setActiveLeaf(view.leaf, { focus: true });
+      this.app.commands.executeCommandById('markdown:add-metadata-property'); // undocumented
+    }
   }
 
   fillTags(left, view, tags) {
@@ -1551,10 +1526,8 @@ class LynxView extends ItemView {
     // Note list
     this.items = [];               // TFile[] in the current list (keyboard navigation)
     this.paths = [];               // their paths, same order
-    this.entries = [];             // list entries: files plus group headers
-    this.offsets = [];             // top position (px) of each entry
-    this.entryIndex = new Map();   // entry key -> index
-    this.rendered = new Map();     // entry key (file path or group:…) -> element
+    this.indexOf = new Map();      // path -> position in items
+    this.rendered = new Map();     // path -> row element
     this.dirty = new Set();        // paths whose rows must be rebuilt
     this.previewCache = new Map(); // path -> {mtime, text}, least recently used first
     this.activePath = null;        // the open note
@@ -1610,8 +1583,7 @@ class LynxView extends ItemView {
     ro.observe(this.listScroll);
     const layoutRo = new ResizeObserver(() => this.updateLayout());
     layoutRo.observe(root);
-    this.rowTagsRo = new ResizeObserver((entries) => entries.forEach((e) => fitRowTags(e.target)));
-    this.register(() => { ro.disconnect(); layoutRo.disconnect(); this.rowTagsRo.disconnect(); });
+    this.register(() => { ro.disconnect(); layoutRo.disconnect(); });
     this.watchSidebar();
 
     this.registerVaultEvents();
@@ -2579,7 +2551,7 @@ class LynxView extends ItemView {
     set('thumb', `${this.geo.thumb}px`);
     set('title-lines', String(layoutOf(this.s).titleLines));
     set('preview-lines', String(Math.max(1, layoutOf(this.s).previewLines)));
-    for (const k of ['pad', 'gap', 'groupH', 'titleSize', 'titleLH', 'previewSize', 'previewLH', 'tagsSize', 'tagsH', 'tagIcon']) {
+    for (const k of ['pad', 'gap', 'titleSize', 'titleLH', 'previewSize', 'previewLH', 'tagsSize', 'tagsH', 'tagIcon']) {
       set(k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`), `${G[k]}px`);
     }
     set('pad', `${this.geo.pad}px`);
@@ -2587,26 +2559,19 @@ class LynxView extends ItemView {
 
   refreshList(force) {
     this.applyGeometry();
-    this.entries = buildEntries(this.computeItems(), this.s.groupBy, this.s.sortOrder, new Set(this.s.pinned));
-    // Keyboard and range selection follow the order on screen (pins and groups move rows).
-    this.items = this.entries.filter((e) => e.kind === 'file').map((e) => e.file);
+    // Keyboard and range selection follow the order on screen (pins move rows).
+    this.items = pinnedFirst(this.computeItems(), new Set(this.s.pinned));
     this.paths = this.items.map((f) => f.path);
-    this.offsets = [];
-    let y = 0;
-    for (const e of this.entries) {
-      this.offsets.push(y);
-      y += e.kind === 'group' ? G.groupH : this.geo.rowH;
-    }
-    this.entryIndex = new Map(this.entries.map((e, i) => [e.key, i]));
-    for (const p of this.picked) if (!this.entryIndex.has(p)) this.picked.delete(p);
+    this.indexOf = new Map(this.paths.map((p, i) => [p, i]));
+    for (const p of this.picked) if (!this.indexOf.has(p)) this.picked.delete(p);
     this.headerTitle.setText(this.selectionLabel());
 
     for (const [k, el] of this.rendered) {
-      if (force || this.dirty.has(k) || !this.entryIndex.has(k)) { el.remove(); this.rendered.delete(k); }
+      if (force || this.dirty.has(k) || !this.indexOf.has(k)) { el.remove(); this.rendered.delete(k); }
     }
     this.dirty.clear();
 
-    this.spacer.style.height = `${y}px`;
+    this.spacer.style.height = `${this.items.length * this.geo.rowH}px`;
     this.emptyEl.setText(this.items.length ? '' : 'No notes');
     this.emptyEl.toggle(this.items.length === 0);
     this.renderRows();
@@ -2617,50 +2582,31 @@ class LynxView extends ItemView {
     this.raf = this.contentEl.win.requestAnimationFrame(() => { this.raf = 0; this.renderRows(); });
   }
 
-  /** Index of the last entry starting at or above y. */
-  entryAt(y) {
-    let lo = 0;
-    let hi = this.offsets.length - 1;
-    while (lo < hi) {
-      const mid = (lo + hi + 1) >> 1;
-      if (this.offsets[mid] <= y) lo = mid; else hi = mid - 1;
-    }
-    return lo;
-  }
-
-  /** Render only the entries in (or near) the viewport; everything else is removed. */
+  /** Render only the rows in (or near) the viewport; everything else is removed. */
   renderRows() {
-    const n = this.entries.length;
     const top = this.listScroll.scrollTop;
     const view = this.listScroll.clientHeight || 800;
-    const over = this.geo.rowH * 3;
-    const start = n ? this.entryAt(Math.max(0, top - over)) : 0;
-    let end = start;
-    while (end < n && this.offsets[end] < top + view + over) end++;
+    const h = this.geo.rowH;
+    const start = Math.max(0, Math.floor(top / h) - 3);
+    const end = Math.min(this.items.length, Math.ceil((top + view) / h) + 3);
 
-    const want = new Set();
-    for (let i = start; i < end; i++) want.add(this.entries[i].key);
+    const want = new Set(this.paths.slice(start, end));
     for (const [k, el] of this.rendered) {
       if (!want.has(k)) { el.remove(); this.rendered.delete(k); }
     }
 
     const lit = this.highlighted();
     for (let i = start; i < end; i++) {
-      const e = this.entries[i];
-      let el = this.rendered.get(e.key);
+      const path = this.paths[i];
+      let el = this.rendered.get(path);
       if (!el) {
-        el = e.kind === 'group'
-          ? this.spacer.createDiv({ cls: 'lynx-group', text: e.label })
-          : this.createRow(e.file);
-        this.rendered.set(e.key, el);
+        el = this.createRow(this.items[i]);
+        this.rendered.set(path, el);
       }
-      el.style.top = `${this.offsets[i]}px`;
+      el.style.top = `${i * h}px`;
       el.lynxIndex = i;
-      if (e.kind === 'file') {
-        el.toggleClass('is-active', lit.has(e.key));
-        el.toggleClass('is-before-active', lit.has(this.entries[i + 1]?.key));
-        el.toggleClass('is-group-end', this.entries[i + 1]?.kind === 'group');
-      }
+      el.toggleClass('is-active', lit.has(path));
+      el.toggleClass('is-before-active', lit.has(this.paths[i + 1]));
     }
   }
 
@@ -2681,19 +2627,12 @@ class LynxView extends ItemView {
       title.prepend(pin);
     }
     if (lay.previewLines > 0) this.fillPreview(file, text.createDiv('lynx-row-preview'));
-    if (lay.showTags) {
-      const tags = text.createDiv('lynx-row-tags');
-      this.renderRowTags(file, tags);
-      this.rowTagsRo.observe(tags); // fits it once laid out, and again if the width changes
-    }
+    if (lay.showTags) this.renderRowTags(file, text.createDiv('lynx-row-tags'));
     if (lay.showImages) this.renderThumb(file, inner);
 
     // Hover comes from a real mouse only, so taps never leave a row "stuck" hovered.
     // Hovering also hides the separator above, which belongs to the previous row.
-    const prevRow = () => {
-      const prev = this.entries[row.lynxIndex - 1];
-      return prev?.kind === 'file' ? this.rendered.get(prev.key) : null;
-    };
+    const prevRow = () => this.rendered.get(this.paths[row.lynxIndex - 1]);
     row.addEventListener('pointerenter', (e) => {
       if (e.pointerType !== 'mouse') return;
       row.addClass('is-hover');
@@ -2772,7 +2711,7 @@ class LynxView extends ItemView {
       this.cursor = file.path;
     } else if (Keymap.isModifier(e, 'Mod')) {
       // Start from the open note, so Cmd-click on a second row selects both.
-      if (!this.picked.size && this.activePath && this.entryIndex.has(this.activePath)) this.picked.add(this.activePath);
+      if (!this.picked.size && this.activePath && this.indexOf.has(this.activePath)) this.picked.add(this.activePath);
       if (this.picked.has(file.path)) this.picked.delete(file.path); else this.picked.add(file.path);
       this.anchor = this.cursor = file.path;
     } else {
@@ -2889,16 +2828,16 @@ class LynxView extends ItemView {
       this.picked.clear();
       this.anchor = this.cursor = path;
     }
-    const i = path ? this.entryIndex.get(path) ?? -1 : -1;
+    const i = path ? this.indexOf.get(path) ?? -1 : -1;
     if (scroll && i >= 0) this.ensureVisible(i); // re-renders
     else this.renderRows();
   }
 
-  /** Scroll so entry i is fully visible. */
+  /** Scroll so row i is fully visible. */
   ensureVisible(i) {
     const h = this.geo.rowH;
     const sc = this.listScroll;
-    const top = this.offsets[i] + this.spacer.offsetTop; // offsetTop: the list's top inset
+    const top = i * h + this.spacer.offsetTop; // offsetTop: the list's top inset
     const view = sc.clientHeight - this.room; // the bottom of the list may be under the vault bar
     if (top < sc.scrollTop) sc.scrollTop = top - this.spacer.offsetTop;
     else if (top + h > sc.scrollTop + view) sc.scrollTop = top + h - view;
@@ -2934,7 +2873,7 @@ class LynxView extends ItemView {
       const to = Math.max(0, Math.min(last, from + (e.key === 'ArrowDown' ? 1 : -1)));
       this.cursor = paths[to];
       this.picked = new Set(rangeBetween(paths, this.anchor, this.cursor));
-      this.ensureVisible(this.entryIndex.get(this.cursor));
+      this.ensureVisible(this.indexOf.get(this.cursor));
       return;
     }
     const cur = paths.indexOf(this.activePath);
@@ -3075,8 +3014,7 @@ class LynxSettingTab extends PluginSettingTab {
         heading: 'Notes List',
         items: [
           dropdown('Density', 'density', DENSITY_OPTIONS),
-          dropdown('Sort by', 'sortOrder', SORT_OPTIONS),
-          dropdown('Group by', 'groupBy', GROUP_OPTIONS),
+          dropdown('Sort', 'sortOrder', SORT_OPTIONS),
         ],
       },
       {
@@ -3084,8 +3022,8 @@ class LynxSettingTab extends PluginSettingTab {
         heading: 'Editor',
         items: [
           toggle('Tags', 'editorTags'),
+          toggle('Properties', 'editorProps'),
           toggle('Links', 'editorLinks'),
-          toggle('All properties', 'editorProps'),
         ],
       },
       {

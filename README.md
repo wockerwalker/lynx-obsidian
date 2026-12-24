@@ -34,7 +34,7 @@ Wondering how this differs from Notebook Navigator? Lynx sets itself apart in 3 
 - Rows of uniform height with title, preview text, tags and an image thumbnail.
 - With Obsidian's "Detect all file extensions" on, also lists files Obsidian can't open, which open in their default app.
 - Three densities: Comfortable, Cozy and Compact.
-- Sort by modified date, created date or title. Group by date or folder.
+- Sort by modified date, created date or title.
 - Pin notes to the top of a list.
 
 ### Drag and drop
@@ -57,7 +57,7 @@ If the [Omnisearch](https://github.com/scambier/obsidian-omnisearch) plugin is e
 Each note gets one quiet line showing its tags and a count of its links and backlinks. Add a tag from the **+** button, or open the link count to jump to a connected note.
 
 > [!NOTE]
-> Lynx **hides the properties block by default**. Your properties are not changed. To see them, turn on **All properties** under **Editor** in Lynx's settings.
+> Lynx **hides the properties block by default**. Your properties are not changed. Turn on **Properties** under **Editor** in Lynx's settings for a count above the title; click it to see them.
 
 ### Fewer distractions
 
@@ -84,8 +84,8 @@ No hotkeys are set by default. You can add your own under **Settings → Hotkeys
 ## Settings
 
 - **Navigation:** show or hide Search, Folders and Tags.
-- **Notes list:** density, sort order and grouping.
-- **Editor:** show or hide tags, links and properties.
+- **Notes list:** density and sort order.
+- **Editor:** show or hide tags, properties and links.
 - **Interface:** show or hide the vault switcher, status bar, tab bar, breadcrumb and scrollbars.
 
 ## What Lynx changes in your notes

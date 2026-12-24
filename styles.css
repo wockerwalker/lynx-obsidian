@@ -313,26 +313,7 @@ body:not(.is-mobile) .lynx-list-header {
   font-weight: normal;
 }
 
-/* Group header; height comes from G.groupH in main.js */
-.lynx-group {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: var(--lynx-group-h);
-  padding: calc(var(--lynx-group-h) - 20px) 20px 0;
-  box-sizing: border-box;
-  font-size: var(--font-ui-smaller);
-  font-weight: 600;
-  line-height: 16px;
-  color: var(--text-faint);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Hide the separators above and below the selected or hovered row,
-   and the last separator of each group */
-.lynx-row.is-group-end .lynx-row-inner::after,
+/* Hide the separators above and below the selected or hovered row */
 .lynx-row.is-active .lynx-row-inner::after,
 .lynx-row.is-before-active .lynx-row-inner::after,
 .lynx-row.is-hover .lynx-row-inner::after,
@@ -399,20 +380,21 @@ body:not(.is-mobile) .lynx-list-header {
   line-height: var(--lynx-tags-h);
   font-size: var(--lynx-tags-size);
   color: var(--lynx-tag-color);
-  display: flex;
-  align-items: center;
-  gap: 12px;
   overflow: hidden;
   white-space: nowrap;
+  text-overflow: ellipsis; /* marks what doesn't fit */
 }
 
 /* Inline layout so the icon can use vertical-align: middle, which centers it
    on the lowercase letters (baseline + half x-height), as the tag tree looks. */
 .lynx-row-tag {
-  display: block;
-  flex: none;
-  white-space: nowrap;
+  display: inline; /* the ellipsis only cuts inline text */
+  margin-right: 12px;
   line-height: var(--lynx-tags-h);
+}
+
+.lynx-row-tag:last-child {
+  margin-right: 0;
 }
 
 .lynx-row-tag-icon {
@@ -422,21 +404,6 @@ body:not(.is-mobile) .lynx-list-header {
 
 .lynx-row-tag.is-pin {
   color: var(--text-accent);
-}
-
-/* What doesn't fit on the line (see fitRowTags in main.js) */
-.lynx-row-tag.is-overflowed {
-  display: none;
-}
-
-.lynx-row-tag.is-clipped {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.lynx-row-more {
-  flex: none;
 }
 
 .lynx-row-tags .lynx-row-tag-icon svg.svg-icon {
@@ -788,6 +755,136 @@ body.is-translucent:not(.is-fullscreen) {
   display: none;
 }
 
+/* Properties shown: Obsidian's own block, pared down to a quiet line each (icon and
+   value). Its heading goes, so a block left collapsed has to stay open. */
+.lynx-props .workspace-leaf-content[data-type="markdown"] .metadata-container {
+  --metadata-gap: 0;
+  --metadata-divider-width: 0;
+  --metadata-input-height: 24px;
+  --metadata-input-font-size: var(--font-ui-small);
+  --metadata-input-text-color: var(--lynx-tag-color);
+  --metadata-input-padding: 4px 0; /* content starts at the column, as the tags do */
+  --icon-color: var(--text-faint); /* as in the sidebar */
+  --icon-size: 14px;
+  padding: 0;
+  margin-bottom: 18px;
+}
+
+.lynx-props .metadata-container .metadata-properties-heading {
+  display: none;
+}
+
+.lynx-props .metadata-container.is-collapsed .metadata-content {
+  display: block !important;
+}
+
+.lynx-props .metadata-container.is-collapsed .metadata-property {
+  display: flex;
+}
+
+/* Folded until the count beside the links is clicked (see toggleProperties) */
+.lynx-props .workspace-leaf-content[data-type="markdown"]:not(.lynx-props-open) .metadata-container.metadata-container {
+  display: none;
+}
+
+/* Icon and name in one column, value in the next. Kept to one line even where
+   Obsidian would stack them. */
+.lynx-props .workspace-leaf-content[data-type="markdown"] .metadata-container .metadata-property {
+  flex-wrap: nowrap;
+}
+
+.lynx-props .workspace-leaf-content[data-type="markdown"] .metadata-container .metadata-property-key {
+  width: calc(var(--font-ui-small) * 9);
+  min-width: 0;
+  border: 0;
+}
+
+.lynx-props .metadata-container .metadata-property-key-input {
+  color: var(--lynx-tag-color);
+  font-size: var(--font-ui-small);
+  padding-inline-start: 6px;
+}
+
+.lynx-props .workspace-leaf-content[data-type="markdown"] .metadata-container .metadata-property-value {
+  margin-top: 0;
+  padding-inline-start: 4px;
+}
+
+/* Tags are on the line above the title; the other two are Obsidian's plumbing */
+.lynx-props .metadata-container .metadata-property:is([data-property-key="tags"], [data-property-key="aliases"], [data-property-key="cssclasses"]) {
+  display: none;
+}
+
+.lynx-props .workspace-leaf-content[data-type="markdown"] .metadata-container .metadata-add-button {
+  margin-top: 2px;
+  color: var(--text-faint);
+  font-size: var(--font-ui-small);
+}
+
+/* The block takes the quiet line's place, above the title and under the tags */
+.lynx-props .workspace-leaf-content[data-type="markdown"] .markdown-preview-view .mod-header {
+  display: flex;
+  flex-direction: column;
+}
+
+.lynx-props .workspace-leaf-content[data-type="markdown"] .metadata-container {
+  order: -1; /* after the line (-2), before the title */
+}
+
+.lynx-props .workspace-leaf-content[data-type="markdown"].lynx-props-open .lynx-strip:has(~ .metadata-container:not([data-property-count="0"])) {
+  margin-bottom: 14px; /* the block stands a little apart from the tags */
+}
+
+/* With "Backlinks in document" on, the editor is a grid of named rows: give both their
+   own rows above the title (see .cm-sizer > .lynx-strip) */
+.lynx-props .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-sizer.has-backlinks {
+  grid-template-rows: [line] auto [properties] auto [title] auto [text] auto [backlinks] minmax(min-content, 1fr);
+}
+
+.lynx-props .workspace-leaf-content[data-type="markdown"] .cm-sizer.has-backlinks > .lynx-strip {
+  grid-row: line;
+}
+
+.lynx-props .workspace-leaf-content[data-type="markdown"] .cm-sizer.has-backlinks > .metadata-container {
+  grid-row: properties;
+}
+
+.lynx-props .workspace-leaf-content[data-type="markdown"] .cm-sizer.has-backlinks > .inline-title {
+  grid-row: title;
+}
+
+.lynx-props .workspace-leaf-content[data-type="markdown"] .cm-sizer.has-backlinks > .cm-contentContainer {
+  grid-row: text;
+}
+
+/* With a pointer, the two ways to add wait until it's over the line or the block.
+   Faded rather than removed, so nothing moves. Touch has no hover: always shown. */
+body.lynx-props:not(.is-mobile) :is(.lynx-strip-add, .metadata-add-button) {
+  opacity: 0;
+}
+
+body.lynx-props:not(.is-mobile) .lynx-strip:is(:hover, :has(~ .metadata-container:hover)) .lynx-strip-add,
+body.lynx-props:not(.is-mobile) :is(.metadata-container:hover, .lynx-strip:hover ~ .metadata-container) .metadata-add-button,
+body.lynx-props:not(.is-mobile) .metadata-add-button:focus-visible {
+  opacity: 1;
+}
+
+/* Phones use the line's larger size throughout */
+.is-mobile.lynx-props .workspace-leaf-content[data-type="markdown"] .metadata-container :is(.metadata-property-key-input, .metadata-add-button) {
+  font-size: var(--font-ui-medium);
+}
+
+.is-mobile.lynx-props .workspace-leaf-content[data-type="markdown"] .metadata-container {
+  --metadata-input-font-size: var(--font-ui-medium);
+}
+
+.is-mobile.lynx-props .metadata-container .metadata-content {
+  transform: none;
+  width: auto;
+  padding: 0;
+  background: none;
+}
+
 .lynx-strip {
   order: -2; /* first, even when a snippet reorders the header */
   display: flex;
@@ -849,6 +946,7 @@ body.is-translucent:not(.is-fullscreen) {
 .lynx-strip-tag-icon {
   display: flex;
   align-items: center;
+  color: var(--text-faint); /* as in the sidebar */
 }
 
 .lynx-strip svg {
