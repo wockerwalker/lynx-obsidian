@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { TagIndex, PropertyIndex, propertyValues, obsidian } = require('./load');
+const { TagIndex, PropertyIndex, propertyValues, renameKey, LynxView, obsidian } = require('./load');
 
 /** An index over notes given as {path: frontmatter}; editing `notes` and calling update re-reads them. */
 function indexOf(notes) {
@@ -47,4 +47,22 @@ test('the top of the tag tree covers every tagged note, once', () => {
   index.ensure('home').files.add('a.md');
   index.ensure('home').files.add('b.md');
   assert.deepEqual([...index.pathsUnder(index.tagRoot)].sort(), ['a.md', 'b.md']);
+});
+
+test('hiding a tag or property covers what is under it, not look-alikes', () => {
+  const view = { s: { hiddenTags: ['work'], hiddenProperties: ['species'] } };
+  const tag = (t) => LynxView.prototype.isTagHidden.call(view, t);
+  const property = (k) => LynxView.prototype.isPropertyHidden.call(view, k);
+  assert.deepEqual([tag('work'), tag('work/a'), tag('workshop')], [true, true, false]);
+  assert.deepEqual([property('species'), property('species\nelf'), property('specie')], [true, true, false]);
+});
+
+test('renameKey keeps the order and value, and never overwrites another property', () => {
+  const fm = { a: 1, Species: 'elf', b: 2 };
+  assert.equal(renameKey(fm, 'species', 'Kind'), true);
+  assert.deepEqual(Object.entries(fm), [['a', 1], ['Kind', 'elf'], ['b', 2]]);
+  assert.equal(renameKey(fm, 'kind', 'A'), false);
+  assert.equal(renameKey(fm, 'missing', 'x'), false);
+  assert.equal(renameKey(fm, 'kind', 'kind'), true);
+  assert.deepEqual(Object.keys(fm), ['a', 'kind', 'b']);
 });

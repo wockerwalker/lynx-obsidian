@@ -91,6 +91,11 @@ body:not(.is-mobile) .mod-sidedock .lynx-view::before {
   }
 }
 
+/* Untagged is a leftover pile rather than a tag, so it sits back until selected */
+.lynx-nav-untagged {
+  color: var(--text-faint);
+}
+
 .lynx-nav-item.is-selected {
   background: var(--nav-item-background-active);
   color: var(--nav-item-color-active);
@@ -144,15 +149,6 @@ body:not(.is-mobile) .mod-sidedock .lynx-view::before {
   height: 1px;
   margin: 7px 0; /* as wide as the selection highlight */
   background: var(--lynx-line);
-}
-
-/* A little air between `tags` and each property, but not after a section line */
-.lynx-nav-property {
-  margin-top: 6px;
-}
-
-.lynx-nav-sep + .lynx-nav-property {
-  margin-top: 0;
 }
 
 .lynx-nav-item > *,
@@ -426,6 +422,21 @@ body:not(.is-mobile) .lynx-list-header {
 
 .lynx-row-tag.is-pin {
   color: var(--text-accent);
+}
+
+/* What doesn't fit on the line (see fitRowTags in main.js) */
+.lynx-row-tag.is-overflowed {
+  display: none;
+}
+
+.lynx-row-tag.is-clipped {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.lynx-row-more {
+  flex: none;
 }
 
 .lynx-row-tags .lynx-row-tag-icon svg.svg-icon {
