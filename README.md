@@ -1,6 +1,6 @@
 # Lynx
 
-![Lynx in Obsidian: the sidebar of folders and tags, the notes list, and the editor with tags and links above the note title](images/hero.webp)
+![Lynx in Obsidian: the sidebar of folders, tags and properties, the notes list, and a note with its tags and its property and link counts above the title](images/hero.webp)
 
 A lean two-pane navigator for Obsidian, inspired by the best of Bear and Apple Notes. Folders, tags and properties on one side, a clean list of notes on the other. Works on desktop and mobile.
 
@@ -63,10 +63,6 @@ Organize your notes right from the sidebar.
 ### Light and dark
 
 Lynx follows your Obsidian theme and color scheme.
-
-![Lynx in dark mode: folders and tags, the notes list with a selected note, and the editor](images/screenshot-dark.webp)
-
-![Lynx in light mode: folders and tags, the notes list with a selected note, and the editor](images/screenshot-light.webp)
 
 ### Fewer distractions
 
