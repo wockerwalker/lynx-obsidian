@@ -45,7 +45,7 @@ test('searchNotes caps results', () => {
   assert.equal(searchNotes(files, texts, ['hit'], 3).length, 3);
 });
 
-test('snippetAround centres on the earliest match and collapses whitespace', () => {
+test('snippetAround centers on the earliest match and collapses whitespace', () => {
   const text = `${'x'.repeat(100)}\n\nneedle   here ${'y'.repeat(300)}`;
   const s = snippetAround(text, ['needle', 'nothing']);
   assert.match(s, /needle here/);

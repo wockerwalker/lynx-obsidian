@@ -65,6 +65,7 @@ const DEFAULT_SETTINGS = {
   vaultSwitcherVisible: true,
   statusBarVisible: true,
   tabBarVisible: true,
+  breadcrumbVisible: true, // desktop: the note's path in the editor header
   // State
   navWidth: 180,
   tagIcons: {},          // lowercased tag path (no '#') -> icon id
@@ -82,6 +83,7 @@ const INTERFACE_CLASSES = {
   vaultSwitcherVisible: 'lynx-hide-vault-switcher',
   statusBarVisible: 'lynx-hide-status-bar',
   tabBarVisible: 'lynx-hide-tab-bar',
+  breadcrumbVisible: 'lynx-hide-breadcrumb',
 };
 
 const SORT_OPTIONS = {
@@ -1238,6 +1240,13 @@ class NoteStrips {
     // ready: notes restored at launch otherwise show the block, then lose it.
     this.syncBody();
     plugin.registerEvent(workspace.on('window-open', () => this.syncBody()));
+    // Scroll events don't bubble, so catch them on the way down, in every window.
+    const watch = (doc) => plugin.registerDomEvent(doc, 'scroll', (e) => {
+      const leaf = e.target.closest?.('.workspace-leaf-content[data-type="markdown"]');
+      if (leaf) this.syncTitle(leaf);
+    }, { capture: true, passive: true });
+    watch(workspace.containerEl.doc);
+    plugin.registerEvent(workspace.on('window-open', (win) => watch(win.doc)));
     plugin.registerEvent(workspace.on('layout-change', () => this.refreshSoon()));
     // Opening a note redraws its line at once, in the same frame as the note
     // itself; waiting for the debounce showed the old note's line, then swapped.
@@ -1278,7 +1287,19 @@ class NoteStrips {
     this.refreshSoon(); // other open notes' backlink counts may change too
   }
 
+  /** With the breadcrumb hidden, the header shows the title once the note's own has scrolled away. */
+  syncTitle(leaf) {
+    const header = leaf.querySelector(':scope > .view-header');
+    // Both modes have a title; only the one on screen has a box.
+    const title = [...leaf.querySelectorAll(':scope > .view-content > .markdown-source-view .cm-sizer > .inline-title, :scope > .view-content > .markdown-reading-view .mod-header > .inline-title')]
+      .find((t) => t.getClientRects().length);
+    const gone = !!header && !!title && title.getBoundingClientRect().bottom <= header.getBoundingClientRect().bottom;
+    leaf.classList.toggle('lynx-title-gone', gone);
+  }
+
   refreshView(view) {
+    // After layout: another note or mode may not fire a scroll of its own.
+    view.containerEl.win.requestAnimationFrame(() => this.syncTitle(view.containerEl));
     if (this.enabled && view.file) this.render(view);
     else this.detach(view);
   }
@@ -2781,6 +2802,7 @@ class LynxSettingTab extends PluginSettingTab {
           toggle('Vault switcher', 'vaultSwitcherVisible'),
           toggle('Status bar', 'statusBarVisible'),
           toggle('Tab bar', 'tabBarVisible'),
+          toggle('Breadcrumb', 'breadcrumbVisible'),
         ],
       },
       // Appears once a folder has been hidden (right-click a folder). Emptying the field

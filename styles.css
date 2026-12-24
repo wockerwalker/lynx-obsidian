@@ -349,7 +349,7 @@ body:not(.is-mobile) .lynx-nav-item {
   color: var(--text-normal);
 }
 
-/* Compact density's pin mark, centred on the title like the tag icons */
+/* Compact density's pin mark, centered on the title like the tag icons */
 .lynx-row-title-pin {
   margin-right: 4px;
   color: var(--text-accent);
@@ -872,7 +872,7 @@ body:not(.is-mobile) .lynx-strip {
 }
 
 /* Settings: Obsidian pins non-toggle labels to the top of the row (room for a
-   description); Lynx's have none, so centre them on the control instead.
+   description); Lynx's have none, so center them on the control instead.
    Not on phones, where the label sits above a full-width dropdown. */
 body:not(.is-phone) .lynx-settings .setting-item .setting-item-info {
   align-self: center;
@@ -924,4 +924,88 @@ body.lynx-hide-vault-switcher:not(.is-mobile) .workspace-split.mod-primary-split
 
 .lynx-hide-tab-bar .mod-root .workspace-tabs.mod-top-left-space .view-header {
   padding-left: calc(var(--frame-left-space) + var(--size-4-3));
+}
+
+/* ---------- Editor header in line with the sidebar ---------- */
+
+/* Desktop, top row of the main area. Obsidian lets a tall note squeeze the header
+   a couple of pixels short, so it is held at full height. The top padding then
+   centers its contents level with the sidebar toggle, or with Lynx's list header. */
+body:not(.is-mobile) .mod-root .workspace-tabs.mod-top .view-header {
+  flex: none;
+  padding-top: 1px;
+}
+
+/* With the tab bar showing, the header sits beside Lynx's list header, so it
+   takes that header's height (.lynx-list-header). */
+body:not(.is-mobile):not(.lynx-hide-tab-bar) .mod-root .workspace-tabs.mod-top .view-header {
+  height: 44px;
+}
+
+/* ---------- Breadcrumb hidden (desktop) ---------- */
+
+body.lynx-hide-breadcrumb:not(.is-mobile) .view-header-title-container {
+  display: none;
+}
+
+body.lynx-hide-breadcrumb:not(.is-mobile) .view-actions {
+  margin-inline-start: auto;
+}
+
+/* With the tab bar hidden too, the tag line is pulled up level with Lynx's list
+   header, one row below the view header: its center 22px down. */
+body.lynx-hide-breadcrumb.lynx-hide-tab-bar.show-view-header:not(.is-mobile) .mod-root .workspace-tabs.mod-top :is(.cm-sizer, .mod-header) > .lynx-strip {
+  margin-top: calc(10px - var(--file-margins-y, var(--file-margins)));
+}
+
+/* Once the note's own title has scrolled away (.lynx-title-gone, from main.js),
+   the header shows it where the breadcrumb was. */
+body.lynx-hide-breadcrumb:not(.is-mobile) .mod-root .workspace-leaf-content[data-type="markdown"] .view-header-title-container {
+  display: flex;
+}
+
+body.lynx-hide-breadcrumb:not(.is-mobile) .mod-root .workspace-leaf-content[data-type="markdown"] .view-header-title-parent {
+  display: none;
+}
+
+body.lynx-hide-breadcrumb:not(.is-mobile) .mod-root .workspace-leaf-content[data-type="markdown"] .view-header-title {
+  visibility: hidden;
+  opacity: 0;
+  /* visibility waits for the fade out to finish */
+  transition: opacity 180ms ease, visibility 0s 180ms;
+}
+
+body.lynx-hide-breadcrumb:not(.is-mobile) .mod-root .workspace-leaf-content[data-type="markdown"].lynx-title-gone .view-header-title {
+  visibility: visible;
+  opacity: 1;
+  color: var(--text-muted);
+  transition: opacity 180ms ease;
+}
+
+/* Full strength while being renamed */
+body.lynx-hide-breadcrumb:not(.is-mobile) .mod-root .workspace-leaf-content[data-type="markdown"].lynx-title-gone .view-header-title:focus {
+  color: var(--text-normal);
+}
+
+/* Breadcrumb shown or hidden, that scroll state draws a divider under the bar, as strong as Lynx's own.
+   It takes no room, so nothing shifts. */
+body:not(.is-mobile) .mod-root .workspace-leaf-content[data-type="markdown"] > .view-header::before {
+  content: "";
+  position: absolute;
+  top: 100%; /* over the header's bottom border: level with Lynx's list header line */
+  left: 0;
+  right: 0;
+  border-top: 1px solid color-mix(in srgb, var(--text-normal) 14%, transparent);
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+/* With the tab bar hidden, it is level with the line under the sidebar's top bar,
+   which Lynx draws right below that bar's height. */
+body.lynx-hide-tab-bar:not(.is-mobile) .mod-root .workspace-tabs.mod-top .workspace-leaf-content[data-type="markdown"] > .view-header::before {
+  top: var(--header-height);
+}
+
+body:not(.is-mobile) .mod-root .workspace-leaf-content[data-type="markdown"].lynx-title-gone > .view-header::before {
+  opacity: 1;
 }
